@@ -53,7 +53,7 @@ import {
   sanitizeState,
   type BuildState,
 } from '@/lib/build-state'
-import { downloadBlueprint } from '@/lib/pdf'
+import { downloadBlueprint, downloadSample } from '@/lib/pdf'
 import { trackEvent, trackConversion } from '@/lib/analytics'
 import { RETAILERS, affiliateProps, cableGuide, ECOWORTHY_URL, type RetailerKey } from '@/lib/retail'
 import { PRESET_BUILDS, presetState } from '@/lib/presets'
@@ -199,6 +199,7 @@ export default function Page() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [blueprintOpen, setBlueprintOpen] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  const [sampling, setSampling] = useState(false)
   const purchaseHandled = useRef(false)
   // Funnel milestones — each fires at most once per page load.
   const startedRef = useRef(false)
@@ -406,6 +407,18 @@ export default function Page() {
       setCheckoutError(true)
     } finally {
       setDownloading(false)
+    }
+  }
+
+  // Free excerpt of the buyer's own blueprint — lets fence-sitters judge the
+  // output before paying. Only section 1; the schedules stay behind checkout.
+  const handleSample = async () => {
+    setSampling(true)
+    trackEvent('sample_download', { daily_wh: Math.round(totals.dailyWh) })
+    try {
+      await downloadSample(state, totals)
+    } finally {
+      setSampling(false)
     }
   }
 
@@ -1280,7 +1293,7 @@ export default function Page() {
                           >
                             Unlock Full Circuit Schedule &amp; Printable PDF Blueprint — £7.99 <ArrowRight className="size-4 shrink-0" />
                           </button>
-                          <p className="mt-2.5 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · Secure Stripe checkout · instant PDF + on-page unlock</p>
+                          <p className="mt-2.5 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · 30-day money-back · instant PDF + on-page unlock</p>
                         </div>
                       </div>
                     </div>
@@ -1434,7 +1447,7 @@ export default function Page() {
             <button onClick={() => setBlueprintOpen(true)} className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-3.5 text-center text-sm font-bold leading-snug text-slate-950 hover:bg-amber-300">
               Get Your Personalised Electrical Blueprint – £7.99
             </button>
-            <p className="mt-2 text-center text-[10px] font-bold uppercase tracking-wider text-amber-400">Winter offer — usually £9.99</p>
+            <p className="mt-2 text-center text-[10px] font-bold uppercase tracking-wider text-amber-400">Winter offer — usually £9.99 · ends 31 January</p>
             <p className="mt-3 text-center text-[11px] leading-5 text-slate-500">Your complete electrical design, organised into one professional, printable document. No need to manually copy down all your calculations, components and wiring information.</p>
           </div>
         </section>
@@ -1496,13 +1509,21 @@ export default function Page() {
               >
                 {downloading ? 'Redirecting to checkout…' : 'Get Your Personalised Electrical Blueprint – £7.99'}
               </button>
+              <button
+                onClick={handleSample}
+                disabled={sampling}
+                className="mt-2.5 w-full rounded-lg border border-white/[0.12] px-4 py-2.5 text-center text-xs font-semibold text-slate-300 transition hover:border-amber-400/40 hover:text-amber-200 disabled:cursor-wait disabled:opacity-60"
+              >
+                {sampling ? 'Preparing sample…' : 'Download a free sample page first'}
+              </button>
+              <p className="mt-2.5 text-center text-[10px] leading-4 text-slate-500">One wrong cable size costs more than this blueprint.</p>
               <p className="mt-3 text-center text-[11px] leading-5 text-slate-500">Your complete electrical design, organised into one professional, printable document. No need to manually copy down all your calculations, components and wiring information.</p>
               {checkoutError && (
                 <p className="mt-3 rounded-lg border border-red-400/25 bg-red-400/[0.08] px-3 py-2 text-center text-[11px] text-red-300">
                   Checkout isn't available just yet — please try again shortly.
                 </p>
               )}
-              <p className="mt-3 text-center text-[10px] text-slate-600">Secure payment via Stripe. Your PDF generates automatically once payment completes.</p>
+              <p className="mt-3 text-center text-[10px] text-slate-600">Secure payment via Stripe · 30-day money-back guarantee · your PDF generates automatically once payment completes.</p>
               <p className="mt-2 text-center text-[10px] text-slate-600">
                 Need the kit too?{' '}
                 <a {...affiliateProps(ECOWORTHY_URL, 'ecoworthy-partner', 'blueprint')} className="text-slate-400 underline underline-offset-2 transition hover:text-amber-300">
@@ -1684,7 +1705,7 @@ function UnlockGate({ section, onUnlock }: { section: 'schematic' | 'bom'; onUnl
         >
           Unlock Full Wiring Diagram &amp; Complete Component Schedule — £7.99 <ArrowRight className="size-4 shrink-0" />
         </button>
-        <p className="mt-3 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · Secure Stripe checkout · instant PDF + on-page unlock</p>
+        <p className="mt-3 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · 30-day money-back · instant PDF + on-page unlock</p>
       </div>
     </div>
   )
