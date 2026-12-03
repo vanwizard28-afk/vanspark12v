@@ -53,7 +53,7 @@ import {
   sanitizeState,
   type BuildState,
 } from '@/lib/build-state'
-import { downloadBlueprint, downloadSample } from '@/lib/pdf'
+import { downloadBlueprint } from '@/lib/pdf'
 import { trackEvent, trackConversion } from '@/lib/analytics'
 import { RETAILERS, affiliateProps, cableGuide, ECOWORTHY_URL, type RetailerKey } from '@/lib/retail'
 import { PRESET_BUILDS, presetState } from '@/lib/presets'
@@ -199,7 +199,6 @@ export default function Page() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [blueprintOpen, setBlueprintOpen] = useState(false)
   const [downloading, setDownloading] = useState(false)
-  const [sampling, setSampling] = useState(false)
   const purchaseHandled = useRef(false)
   // Funnel milestones — each fires at most once per page load.
   const startedRef = useRef(false)
@@ -407,18 +406,6 @@ export default function Page() {
       setCheckoutError(true)
     } finally {
       setDownloading(false)
-    }
-  }
-
-  // Free excerpt of the buyer's own blueprint — lets fence-sitters judge the
-  // output before paying. Only section 1; the schedules stay behind checkout.
-  const handleSample = async () => {
-    setSampling(true)
-    trackEvent('sample_download', { daily_wh: Math.round(totals.dailyWh) })
-    try {
-      await downloadSample(state, totals)
-    } finally {
-      setSampling(false)
     }
   }
 
@@ -1508,13 +1495,6 @@ export default function Page() {
                 className="mt-5 w-full rounded-lg bg-amber-400 px-4 py-3 text-center text-sm font-bold leading-snug text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
               >
                 {downloading ? 'Redirecting to checkout…' : 'Get Your Personalised Electrical Blueprint – £7.99'}
-              </button>
-              <button
-                onClick={handleSample}
-                disabled={sampling}
-                className="mt-2.5 w-full rounded-lg border border-white/[0.12] px-4 py-2.5 text-center text-xs font-semibold text-slate-300 transition hover:border-amber-400/40 hover:text-amber-200 disabled:cursor-wait disabled:opacity-60"
-              >
-                {sampling ? 'Preparing sample…' : 'Download a free sample page first'}
               </button>
               <p className="mt-2.5 text-center text-[10px] leading-4 text-slate-500">One wrong cable size costs more than this blueprint.</p>
               <p className="mt-3 text-center text-[11px] leading-5 text-slate-500">Your complete electrical design, organised into one professional, printable document. No need to manually copy down all your calculations, components and wiring information.</p>
