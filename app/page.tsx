@@ -957,6 +957,43 @@ export default function Page() {
               </div>
             </MetricCard>
           </div>
+          {specReady && !unlocked && (
+            <div className="mt-4 grid gap-5 overflow-hidden rounded-2xl border border-amber-400/25 bg-gradient-to-br from-amber-400/[0.09] to-[#111822] p-5 sm:grid-cols-[1.05fr_.95fr] sm:items-center sm:p-6">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">Your build pack is ready</p>
+                <h3 className="mt-1.5 text-xl font-semibold tracking-tight text-white">Take Your Custom Build Sheet Into the Van</h3>
+                <p className="mt-2 max-w-md text-xs leading-5 text-slate-400">Download your printable wiring schematic, circuit-by-circuit fuse &amp; cable schedule, and complete parts shopping list.</p>
+                <button onClick={() => { trackEvent('paywall_cta_click', { section: 'results_card' }); openCheckout() }} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300 sm:w-auto">
+                  Download Full PDF Build Pack — £7.99 <ArrowRight className="size-4" />
+                </button>
+                <p className="mt-2.5 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · 30-day money-back · instant PDF + on-page unlock</p>
+              </div>
+              <div className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-slate-950/70">
+                <div inert aria-hidden="true" className="pointer-events-none select-none blur-[5px]">
+                  <div className="grid grid-cols-2 gap-3 p-3">
+                    <div className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#0b0f16] p-2">
+                      <Schematic sizing={totals} state={state} />
+                    </div>
+                    <div className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#0b0f16] p-2">
+                      <p className="mb-1.5 text-[8px] font-bold uppercase tracking-wider text-amber-300">Fuse schedule</p>
+                      <table className="w-full text-left text-[8.5px] text-slate-400">
+                        <tbody>
+                          {totals.branches.slice(0, 6).map((b) => (
+                            <tr key={b.name} className="border-t border-white/[0.05]">
+                              <td className="py-1 pr-1 text-slate-300">{b.name}</td>
+                              <td className="py-1 pr-1 text-amber-300/80">{b.wireMm2}mm²</td>
+                              <td className="py-1 text-amber-300/80">{b.fuseA}A</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+                <span className="absolute left-3 top-3 rounded-md border border-amber-400/30 bg-slate-950/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-amber-300">Preview of your pack</span>
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="print-protected mt-5 rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
