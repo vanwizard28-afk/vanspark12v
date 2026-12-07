@@ -246,10 +246,19 @@ export default function Page() {
     // America/* timezones. A saved build or ?build= link always wins.
     if (!decoded && !restored) {
       try {
-        if (Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith('America/')) {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+        if (tz.startsWith('America/')) {
           restored = { ...DEFAULT_STATE, units: 'us' }
           setState(restored)
           setUnitsDetected(true)
+          try {
+            if (sessionStorage.getItem('vanspark-units-auto') !== '1') {
+              sessionStorage.setItem('vanspark-units-auto', '1')
+              trackEvent('units_auto_detected', { timezone: tz })
+            }
+          } catch {
+            // storage blocked — skip the analytics mark
+          }
         }
       } catch {
         // timezone unavailable — stay on UK defaults
@@ -731,7 +740,7 @@ export default function Page() {
                 {(['uk', 'us'] as const).map((u) => (
                   <button
                     key={u}
-                    onClick={() => { setUnitsDetected(false); update({ units: u }) }}
+                    onClick={() => { setUnitsDetected(false); if (state.units !== u) trackEvent('units_switched', { from: state.units, to: u }); update({ units: u }) }}
                     className={`rounded-full px-4 py-1.5 text-[11px] font-bold tracking-wider transition ${state.units === u ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'}`}
                     aria-pressed={state.units === u}
                   >
