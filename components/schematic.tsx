@@ -1,5 +1,6 @@
 import { MEGA_FUSES, selectCable, selectFuse, type SystemSizing } from '@/lib/electrical'
 import type { BuildState } from '@/lib/build-state'
+import { fmtGauge, fmtLen, terms } from '@/lib/units'
 
 const AMBER = '#fbbf24'
 const AMBER_DIM = '#b45309'
@@ -58,6 +59,8 @@ function InlineDevice({ x, y, w = 64, label, tone = 'amber', guide, onPick }: { 
 }
 
 export default function Schematic({ sizing, state, onPick }: { sizing: SystemSizing; state: BuildState; onPick?: (id: string) => void }) {
+  const us = state.units === 'us'
+  const t = terms(us)
   const POS_X = 452
   const NEG_X = 486
   const BUS_TOP = 70
@@ -86,16 +89,16 @@ export default function Schematic({ sizing, state, onPick }: { sizing: SystemSiz
       <Node x={225} y={80} w={140} h={46} title="MPPT" sub={`${sizing.mpptA}A SmartSolar`} guide="mppt" onPick={onPick} />
       <Wire points={`180,103 225,103`} />
       <Wire points={`365,103 ${POS_X},103`} />
-      <WireLabel x={410} y={96}>6–10mm²</WireLabel>
+      <WireLabel x={410} y={96}>{us ? '8–6 AWG' : '6–10mm²'}</WireLabel>
 
-      <Node x={30} y={205} w={150} h={46} title="Starter battery" sub="vehicle · Euro 6 aware" />
+      <Node x={30} y={205} w={150} h={46} title="Starter battery" sub={us ? 'vehicle · smart alternator' : 'vehicle · Euro 6 aware'} />
       <Node x={225} y={205} w={140} h={46} title="DC-DC charger" sub="30A · ignition sense" guide="dcdc" onPick={onPick} />
       <Wire points={`180,228 225,228`} />
       <Wire points={`365,228 ${POS_X},228`} />
       <WireLabel x={410} y={221}>fused both ends</WireLabel>
 
-      <Node x={30} y={330} w={150} h={46} title="230V hookup" sub="shore power inlet" />
-      <Node x={225} y={330} w={140} h={46} title="Mains charger" sub="20A · RCD protected" guide="mains" onPick={onPick} />
+      <Node x={30} y={330} w={150} h={46} title={us ? '120V shore power' : '230V hookup'} sub={us ? '30A NEMA inlet' : 'shore power inlet'} />
+      <Node x={225} y={330} w={140} h={46} title={us ? 'AC charger' : 'Mains charger'} sub={`20A · ${t.rcd} protected`} guide="mains" onPick={onPick} />
       <Wire points={`180,353 225,353`} color={EMERALD} />
       <Wire points={`365,353 ${POS_X},353`} />
       <WireLabel x={410} y={346}>charger out</WireLabel>
@@ -103,9 +106,9 @@ export default function Schematic({ sizing, state, onPick }: { sizing: SystemSiz
       {/* ── Battery bank ───────────────────────────────── */}
       <Node x={600} y={battY} w={180} h={80} title={`${state.chemistry} bank`} sub={`${sizing.batteryAh}Ah usable · ${sizing.dailyAh.toFixed(0)}Ah/day`} tone="amber" guide="battery" onPick={onPick} />
       <Wire points={`${POS_X},${battPosY} 600,${battPosY}`} />
-      <InlineDevice x={495} y={battPosY} w={66} label={`${sizing.mainFuseA}A MEGA`} guide="megafuse" onPick={onPick} />
+      <InlineDevice x={495} y={battPosY} w={66} label={`${sizing.mainFuseA}A ${t.mainFuseType}`} guide="megafuse" onPick={onPick} />
       <InlineDevice x={556} y={battPosY} w={40} label="ISO" />
-      <WireLabel x={530} y={battPosY - 18}>{`${sizing.mainCable.size}mm² × ${state.distance}m`}</WireLabel>
+      <WireLabel x={530} y={battPosY - 18}>{`${fmtGauge(sizing.mainCable.size, us)} × ${fmtLen(state.distance, us)}`}</WireLabel>
       <Wire points={`${NEG_X},${battNegY} 600,${battNegY}`} color={SLATE} dashed />
       <InlineDevice x={545} y={battNegY} w={70} label="SHUNT" tone="slate" guide="shunt" onPick={onPick} />
 
@@ -113,7 +116,7 @@ export default function Schematic({ sizing, state, onPick }: { sizing: SystemSiz
       <Wire points={`${POS_X},160 700,160`} />
       <Wire points={`${NEG_X},160 505,160 505,145 700,145`} color={SLATE} dashed width={1.5} />
       <Node x={700} y={80} w={160} h={46} title="Fuse block" sub={`${Math.max(6, sizing.branches.length + 2)}-way blade`} guide="fuseblock" onPick={onPick} />
-      <WireLabel x={610} y={152}>4–6mm² feed</WireLabel>
+      <WireLabel x={610} y={152}>{us ? '10–8 AWG feed' : '4–6mm² feed'}</WireLabel>
       {branches.map((b, i) => (
         <g key={b.name}>
           <Wire points={`860,103 892,103 892,${150 + i * 26} 906,${150 + i * 26}`} width={1.5} />
@@ -132,15 +135,15 @@ export default function Schematic({ sizing, state, onPick }: { sizing: SystemSiz
       {sizing.inverterW > 0 ? (
         <g>
           <Wire points={`${POS_X},430 700,430`} />
-          <InlineDevice x={560} y={430} w={76} label={`${invFuse}A CLASS T`} />
-          <WireLabel x={560} y={412}>{`${invCable}mm² short run`}</WireLabel>
+          <InlineDevice x={560} y={430} w={76} label={`${invFuse}A ${us ? 'ANL/CLASS T' : 'CLASS T'}`} />
+          <WireLabel x={560} y={412}>{`${fmtGauge(invCable, us)} short run`}</WireLabel>
           <Wire points={`${NEG_X},446 700,446`} color={SLATE} dashed width={1.5} />
           <Node x={700} y={406} w={160} h={48} title={`${sizing.inverterW}W inverter`} sub="pure sine wave" tone="amber" guide="inverter" onPick={onPick} />
           <Wire points={`860,430 906,430`} color={EMERALD} />
-          <Node x={906} y={406} w={130} h={48} title="Consumer unit" sub="RCD + sockets" tone="emerald" guide="consumer" onPick={onPick} />
+          <Node x={906} y={406} w={130} h={48} title={t.consumerUnitTitle} sub={`${t.rcd} + sockets`} tone="emerald" guide="consumer" onPick={onPick} />
         </g>
       ) : (
-        <text x={700} y={430} fontSize={10} fill={SLATE}>No 240V loads — inverter not required</text>
+        <text x={700} y={430} fontSize={10} fill={SLATE}>{`No ${t.acVolts} loads — inverter not required`}</text>
       )}
 
       {/* Legend */}
@@ -150,7 +153,7 @@ export default function Schematic({ sizing, state, onPick }: { sizing: SystemSiz
         <line x1={180} y1={585} x2={212} y2={585} stroke={SLATE} strokeWidth={3} strokeDasharray="2 5" />
         <text x={220} y={589} fontSize={9.5} fill={MUTED}>negative return</text>
         <line x1={330} y1={585} x2={362} y2={585} stroke={EMERALD} strokeWidth={3} />
-        <text x={370} y={589} fontSize={9.5} fill={MUTED}>230V AC</text>
+        <text x={370} y={589} fontSize={9.5} fill={MUTED}>{`${t.acVolts} AC`}</text>
         <text x={1036} y={589} textAnchor="end" fontSize={9.5} fill={SLATE}>single-line diagram · all negatives return via common busbar + SmartShunt</text>
       </g>
     </svg>

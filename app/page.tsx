@@ -54,6 +54,7 @@ import {
   type BuildState,
 } from '@/lib/build-state'
 import { downloadBlueprint } from '@/lib/pdf'
+import { fmtGauge, fmtGaugeRange, fmtLen, fmtFuseType, terms } from '@/lib/units'
 import { trackEvent, trackConversion } from '@/lib/analytics'
 import { RETAILERS, affiliateProps, cableGuide, ECOWORTHY_URL, type RetailerKey } from '@/lib/retail'
 import { PRESET_BUILDS, presetState } from '@/lib/presets'
@@ -239,6 +240,18 @@ export default function Page() {
         // corrupted storage — fall back to defaults
       }
     }
+    // First visit (no share link, no saved build): default to US units for
+    // America/* timezones. A saved build or ?build= link always wins.
+    if (!decoded && !restored) {
+      try {
+        if (Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith('America/')) {
+          restored = { ...DEFAULT_STATE, units: 'us' }
+          setState(restored)
+        }
+      } catch {
+        // timezone unavailable — stay on UK defaults
+      }
+    }
     try {
       if (localStorage.getItem(UNLOCK_KEY) === '1') setUnlocked(true)
     } catch {
@@ -322,6 +335,8 @@ export default function Page() {
   }, [state, hydrated])
 
   const totals = useMemo(() => sizeSystem(state), [state])
+  const us = state.units === 'us'
+  const t = terms(us)
 
   const circuitResult = useMemo(() => {
     const profile = CIRCUIT_PROFILES[state.circuit] ?? CIRCUIT_PROFILES['Water Pump']
@@ -477,23 +492,23 @@ export default function Page() {
   ]
   const supplyRows: BomRow[] = [
     ...Object.entries(totals.cableMetres).sort(([a], [b]) => Number(b) - Number(a)).map(([gauge, metres]): BomRow => ({
-      item: `${gauge}mm² tri-rated cable`,
-      spec: `${Number(gauge) === totals.mainCable.size ? 'Main + branches' : 'Branches'} · red + black · ${metres}m`,
+      item: `${fmtGauge(Number(gauge), us)} ${t.cableType}`,
+      spec: `${Number(gauge) === totals.mainCable.size ? 'Main + branches' : 'Branches'} · red + black · ${fmtLen(metres, us)}`,
       qtyN: 1,
       guide: cableGuide(Number(gauge), metres),
       shop: 'amazon',
       href: `https://www.amazon.co.uk/s?k=${gauge}mm2+tri-rated+cable`,
     })),
-    { item: 'MEGA fuse + holder', spec: `≤300mm from battery + · ${totals.mainFuseA}A`, qtyN: 1, guide: [15, 30], shop: 'amazon', href: `https://www.amazon.co.uk/s?k=mega+fuse+${totals.mainFuseA}a+holder` },
+    { item: `${t.mainFuseType} fuse + holder`, spec: `≤${us ? '7 in' : '300mm'} from battery + · ${totals.mainFuseA}A`, qtyN: 1, guide: [15, 30], shop: 'amazon', href: `https://www.amazon.co.uk/s?k=mega+fuse+${totals.mainFuseA}a+holder` },
     ...(totals.inverterSupply
       ? [
-          { item: 'Inverter DC supply cable', spec: `${totals.inverterSupply.cable.size}mm² heavy-duty · ${Math.round(totals.inverterSupply.amps)}A draw · ≤${INVERTER_RUN_M}m run`, qtyN: 1, guide: cableGuide(totals.inverterSupply.cable.size, INVERTER_RUN_M * 2), shop: 'amazon' as RetailerKey, href: `https://www.amazon.co.uk/s?k=${totals.inverterSupply.cable.size}mm2+battery+inverter+cable` },
-          { item: 'Inverter high-current fuse', spec: `${totals.inverterSupply.fuseA}A ${totals.inverterSupply.fuseType} · ≤300mm from battery +`, qtyN: 1, guide: [18, 45] as [number, number], shop: 'amazon' as RetailerKey, href: `https://www.amazon.co.uk/s?k=${totals.inverterSupply.fuseA}a+anl+fuse+holder` },
+          { item: 'Inverter DC supply cable', spec: `${fmtGauge(totals.inverterSupply.cable.size, us)} heavy-duty · ${Math.round(totals.inverterSupply.amps)}A draw · ≤${fmtLen(INVERTER_RUN_M, us)} run`, qtyN: 1, guide: cableGuide(totals.inverterSupply.cable.size, INVERTER_RUN_M * 2), shop: 'amazon' as RetailerKey, href: `https://www.amazon.co.uk/s?k=${totals.inverterSupply.cable.size}mm2+battery+inverter+cable` },
+          { item: 'Inverter high-current fuse', spec: `${totals.inverterSupply.fuseA}A ${fmtFuseType(totals.inverterSupply.fuseType, us)} · ≤${us ? '7 in' : '300mm'} from battery +`, qtyN: 1, guide: [18, 45] as [number, number], shop: 'amazon' as RetailerKey, href: `https://www.amazon.co.uk/s?k=${totals.inverterSupply.fuseA}a+anl+fuse+holder` },
         ]
       : []),
-    { item: 'Tinned copper lugs', spec: `${totals.mainCable.size}mm² main run · ×4`, qtyN: 1, guide: [2, 6], shop: 'amazon', href: `https://www.amazon.co.uk/s?k=${totals.mainCable.size}mm2+copper+tube+lugs` },
+    { item: 'Tinned copper lugs', spec: `${fmtGauge(totals.mainCable.size, us)} main run · ×4`, qtyN: 1, guide: [2, 6], shop: 'amazon', href: `https://www.amazon.co.uk/s?k=${totals.mainCable.size}mm2+copper+tube+lugs` },
     ...(branchFuseSummary ? [{ item: 'Blade fuses', spec: `1.25× circuit load · ${branchFuseSummary}`, qtyN: 1, guide: [5, 12] as [number, number], shop: 'amazon' as RetailerKey, href: 'https://www.amazon.co.uk/s?k=automotive+blade+fuse+assortment' }] : []),
-    ...(hasAc ? [{ item: 'AC consumer unit', spec: 'RCD + 2.5mm² 3-core flex', qtyN: 1, guide: [60, 120] as [number, number], shop: 'amazon' as RetailerKey, href: 'https://www.amazon.co.uk/s?k=garage+consumer+unit+rcd' }] : []),
+    ...(hasAc ? [{ item: `AC ${t.consumerUnit}`, spec: `${t.rcd} + ${t.shoreCable}`, qtyN: 1, guide: [60, 120] as [number, number], shop: 'amazon' as RetailerKey, href: 'https://www.amazon.co.uk/s?k=garage+consumer+unit+rcd' }] : []),
   ]
   const rowVariant = (r: BomRow) => (tier !== 'premium' && r[tier] ? r[tier] : undefined)
   const rowSpec = (r: BomRow) => rowVariant(r)?.spec ?? r.spec
@@ -553,9 +568,9 @@ export default function Page() {
                   <tr key={b.name}>
                     <td className="px-4 py-2.5 font-medium text-slate-200">{b.name}</td>
                     <td className="px-4 py-2.5 text-slate-400">{b.amps.toFixed(1)}A</td>
-                    <td className="px-4 py-2.5 text-amber-300">{b.wireMm2}mm²</td>
+                    <td className="px-4 py-2.5 text-amber-300">{fmtGauge(b.wireMm2, us)}</td>
                     <td className="px-4 py-2.5 text-amber-300">{b.fuseA}A blade</td>
-                    <td className="px-4 py-2.5 text-slate-400">{b.metres}m</td>
+                    <td className="px-4 py-2.5 text-slate-400">{fmtLen(b.metres, us)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -687,7 +702,7 @@ export default function Page() {
               <span className="flex items-center gap-2"><Check className="size-4 text-emerald-400" /> Shareable builds</span>
             </div>
             <button onClick={openCheckout} className="mt-8 inline-flex items-center gap-2 rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300">
-              Get your personalised blueprint · £7.99 <ArrowRight className="size-4" />
+              Get your personalised blueprint · {t.priceCta} <ArrowRight className="size-4" />
             </button>
           </div>
           <div className="relative overflow-hidden rounded-2xl border border-amber-400/20 bg-gradient-to-br from-[#141d2b] to-[#0c1119] p-6 shadow-2xl shadow-black/20">
@@ -710,7 +725,24 @@ export default function Page() {
                 <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">01 / Daily load breakdown</p>
                 <h2 className="text-lg font-semibold text-white">What are you powering?</h2>
               </div>
-              <div className="rounded-lg bg-slate-800/80 p-2 text-slate-400"><Gauge className="size-5" /></div>
+              <div className="flex shrink-0 items-center gap-3">
+                <div className="text-right">
+                  <p className="mb-1.5 text-[9px] font-bold uppercase tracking-wider text-slate-500">Standard</p>
+                  <div className="inline-flex rounded-full border border-white/10 bg-white/[0.04] p-0.5">
+                    {(['uk', 'us'] as const).map((u) => (
+                      <button
+                        key={u}
+                        onClick={() => update({ units: u })}
+                        className={`rounded-full px-3 py-1.5 text-[10px] font-bold tracking-wider transition ${state.units === u ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'}`}
+                        aria-pressed={state.units === u}
+                      >
+                        {u === 'uk' ? '🇬🇧 UK · 230V · mm²' : '🇺🇸 US · 120V · AWG'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-slate-800/80 p-2 text-slate-400"><Gauge className="size-5" /></div>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.07] px-4 py-3 sm:px-5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Start from</span>
@@ -736,7 +768,7 @@ export default function Page() {
                       <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${item.active ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500'}`}><Icon className="size-[18px]" /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-slate-200">{item.name}</span>
-                        <span className="mt-0.5 block text-[11px] text-slate-500">{item.watts}W · {item.hours} hrs/day{item.ac ? ' · 240V' : ''}</span>
+                        <span className="mt-0.5 block text-[11px] text-slate-500">{item.watts}W · {item.hours} hrs/day{item.ac ? ` · ${t.acVolts}` : ''}</span>
                       </span>
                       <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${item.active ? 'bg-amber-400' : 'bg-slate-700'}`}>
                         <span className={`absolute top-1 size-3 rounded-full bg-white transition ${item.active ? 'left-5' : 'left-1'}`} />
@@ -824,7 +856,7 @@ export default function Page() {
                 </label>
                 <label className="flex items-center gap-2 pb-2 text-[11px] text-slate-400">
                   <input type="checkbox" checked={newAc} onChange={(e) => setNewAc(e.target.checked)} className="size-3.5 accent-amber-400" />
-                  240V via inverter
+                  {t.acVolts} via inverter
                 </label>
                 <button
                   onClick={addAppliance}
@@ -862,7 +894,7 @@ export default function Page() {
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-red-300">High-draw load detected</p>
                 <h2 className="mt-1 text-base font-semibold text-white">Protect the battery and inverter from nuisance trips</h2>
-                <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-300">Induction hobs and 2000W kettles can demand 167A or more from a 12V bank — a 3000W inverter pulls 250A+. Plan for a <span className="font-semibold text-amber-300">200Ah+ LiFePO4 battery with a BMS rated above the inverter draw</span>, a pure-sine inverter, and <span className="font-semibold text-amber-300">50–95mm² copper cable with Class T or ANL protection in the 250–400A range</span>. At 3000W, keep the battery run under 1.5m — or consider a 24V architecture.</p>
+                <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-300">Induction hobs and 2000W kettles can demand 167A or more from a 12V bank — a 3000W inverter pulls 250A+. Plan for a <span className="font-semibold text-amber-300">200Ah+ LiFePO4 battery with a BMS rated above the inverter draw</span>, a pure-sine inverter, and <span className="font-semibold text-amber-300">{us ? '1/0–4/0 AWG' : '50–95mm²'} copper cable with Class T or ANL protection in the 250–400A range</span>. At 3000W, keep the battery run under {us ? '5 ft' : '1.5m'} — or consider a 24V architecture.</p>
               </div>
             </div>
           </section>
@@ -906,7 +938,7 @@ export default function Page() {
             >
               <div className="mt-5">
                 <label className="mb-2 block text-[11px] text-slate-500">
-                  UK seasonal preset
+                  {us ? 'US seasonal preset' : 'UK seasonal preset'}
                   <select
                     value={state.season}
                     onChange={(e) => {
@@ -927,16 +959,16 @@ export default function Page() {
               icon={Zap}
               label="Inverter rating"
               value={totals.inverterW > 0 ? `${totals.inverterW} W` : 'Not needed'}
-              note={totals.inverterW > 0 ? '20% inductive surge margin' : 'No 240V loads selected'}
+              note={totals.inverterW > 0 ? '20% inductive surge margin' : `No ${t.acVolts} loads selected`}
             >
               {totals.inverterSupply ? (
                 <div className="mt-5 space-y-1.5 text-[11px]">
                   <p className="flex items-center gap-2 text-emerald-300"><Check className="size-3.5" /> Suitable for peak AC load</p>
-                  <p className="text-slate-400">
-                    DC feed {Math.round(totals.inverterSupply.amps)}A · <span className="font-semibold text-amber-300">{totals.inverterSupply.cable.size}mm²</span> cable · <span className="font-semibold text-amber-300">{totals.inverterSupply.fuseA}A {totals.inverterSupply.fuseType}</span>
+                  <p className="flex flex-wrap items-center gap-1.5 text-slate-400">
+                    DC feed {Math.round(totals.inverterSupply.amps)}A · <span className="font-semibold text-amber-300">{fmtGauge(totals.inverterSupply.cable.size, us)}</span> cable · protection <LockedSpec masked={`••A ${fmtFuseType(totals.inverterSupply.fuseType, us)}`} onUnlock={openCheckout} />
                   </p>
                   {totals.inverterSupply.heavyDuty && (
-                    <p className="leading-4 text-amber-300/90">High current — fuse within 300mm of battery +, crimped lugs, run ≤{INVERTER_RUN_M}m</p>
+                    <p className="leading-4 text-amber-300/90">High current — fuse {t.fuseWithin}, crimped lugs, run ≤{fmtLen(INVERTER_RUN_M, us)}</p>
                   )}
                 </div>
               ) : (
@@ -948,12 +980,19 @@ export default function Page() {
             <MetricCard
               icon={ShieldCheck}
               label="Main supply cable"
-              value={`${totals.mainCable.size} mm²`}
-              note={`${totals.mainCable.dropPct.toFixed(1)}% drop at ${state.current}A over ${state.distance}m`}
+              value={fmtGauge(totals.mainCable.size, us)}
+              note={`At ${state.current}A over ${fmtLen(state.distance, us)}`}
             >
-              <div className={`mt-5 flex items-center gap-2 text-[11px] ${totals.mainCable.pass ? 'text-emerald-300' : 'text-red-300'}`}>
-                {totals.mainCable.pass ? <Check className="size-3.5" /> : <X className="size-3.5" />}
-                {totals.mainCable.pass ? 'Under 3% drop · BS EN 1648 aware' : 'Over 3% drop — increase cable'}
+              <div className="mt-5 space-y-2">
+                <div className={`flex items-center gap-2 text-[11px] ${totals.mainCable.pass ? 'text-emerald-300' : 'text-red-300'}`}>
+                  {totals.mainCable.pass ? <Check className="size-3.5" /> : <X className="size-3.5" />}
+                  {totals.mainCable.pass ? (us ? 'Under 3% drop · ABYC E-11 aware' : 'Under 3% drop · BS EN 1648 aware') : 'Over 3% drop — increase cable'}
+                </div>
+                <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px] text-slate-400">
+                  Drop <LockedSpec masked="•.•%" onUnlock={openCheckout} />
+                  Fuse <LockedSpec masked={`•••A ${t.mainFuseType}`} onUnlock={openCheckout} />
+                  Lugs <LockedSpec masked="M•" onUnlock={openCheckout} />
+                </p>
               </div>
             </MetricCard>
           </div>
@@ -962,9 +1001,9 @@ export default function Page() {
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">Your build pack is ready</p>
                 <h3 className="mt-1.5 text-xl font-semibold tracking-tight text-white">Take Your Custom Build Sheet Into the Van</h3>
-                <p className="mt-2 max-w-md text-xs leading-5 text-slate-400">Download your printable wiring schematic, circuit-by-circuit fuse &amp; cable schedule, and complete parts shopping list.</p>
+                <p className="mt-2 max-w-md text-xs leading-5 text-slate-400">Unlock every fuse rating, terminal lug size and cable-run detail — plus the printable wiring schematic and complete parts shopping list.</p>
                 <button onClick={() => { trackEvent('paywall_cta_click', { section: 'results_card' }); openCheckout() }} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300 sm:w-auto">
-                  Download Full PDF Build Pack — £7.99 <ArrowRight className="size-4" />
+                  Download Full PDF Build Pack — {t.priceCta} <ArrowRight className="size-4" />
                 </button>
                 <p className="mt-2.5 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · 30-day money-back · instant PDF + on-page unlock</p>
               </div>
@@ -981,7 +1020,7 @@ export default function Page() {
                           {totals.branches.slice(0, 6).map((b) => (
                             <tr key={b.name} className="border-t border-white/[0.05]">
                               <td className="py-1 pr-1 text-slate-300">{b.name}</td>
-                              <td className="py-1 pr-1 text-amber-300/80">{b.wireMm2}mm²</td>
+                              <td className="py-1 pr-1 text-amber-300/80">{fmtGauge(b.wireMm2, us)}</td>
                               <td className="py-1 text-amber-300/80">{b.fuseA}A</td>
                             </tr>
                           ))}
@@ -1019,7 +1058,7 @@ export default function Page() {
             <div className="rounded-xl border border-white/[0.08] bg-slate-950/30 p-4">
               <Zap className="size-5 text-slate-300" />
               <h3 className="mt-3 text-sm font-semibold text-white">Shore power</h3>
-              <p className="mt-1 text-xs leading-5 text-slate-500">A mains charger and RCD-protected hookup provide a reliable parked-up top-up.</p>
+              <p className="mt-1 text-xs leading-5 text-slate-500">{us ? 'A charger and GFCI-protected shore power provide a reliable parked-up top-up.' : 'A mains charger and RCD-protected hookup provide a reliable parked-up top-up.'}</p>
             </div>
           </div>
           {/* Daily energy balance — solar coverage by season */}
@@ -1061,7 +1100,7 @@ export default function Page() {
                 </div>
               </div>
               <button onClick={openCheckout} className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300">
-                Get blueprint · £7.99 <ArrowRight className="size-4" />
+                Get blueprint · {t.priceCta} <ArrowRight className="size-4" />
               </button>
             </div>
           </section>
@@ -1079,7 +1118,7 @@ export default function Page() {
             <p className="mt-2 text-xs leading-5 text-slate-500">Set your run length and continuous current to validate the main cable. Drop is calculated on the full round trip — out on the positive and back on the negative.</p>
             <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
               <label className="text-xs text-slate-400">
-                One-way distance <span className="float-right font-medium text-slate-200">{state.distance} m</span>
+                One-way distance <span className="float-right font-medium text-slate-200">{fmtLen(state.distance, us)}</span>
                 <input className="mt-3 w-full accent-amber-400" type="range" min="1" max="10" value={state.distance} onChange={(e) => update({ distance: Number(e.target.value) })} />
               </label>
               <label className="text-xs text-slate-400">
@@ -1090,7 +1129,7 @@ export default function Page() {
             <div className={`mt-6 flex items-center justify-between rounded-xl border px-4 py-3 ${totals.mainCable.pass ? 'border-emerald-400/20 bg-emerald-400/[0.06]' : 'border-red-400/20 bg-red-400/[0.06]'}`}>
               <span className="text-xs text-slate-400">Recommended gauge</span>
               <span className="font-semibold text-amber-300">
-                {totals.mainCable.size} mm²
+                {fmtGauge(totals.mainCable.size, us)}
                 <span className={`ml-2 text-[10px] font-normal ${totals.mainCable.pass ? 'text-emerald-400' : 'text-red-300'}`}>
                   {totals.mainCable.dropPct.toFixed(1)}% · {totals.mainCable.pass ? 'PASS' : 'FAIL'}
                 </span>
@@ -1106,7 +1145,7 @@ export default function Page() {
                 <p className="mt-3 max-w-md text-sm leading-6 text-slate-400">Get the complete printable blueprint with wiring diagrams, fuse schedules, component links, and an installation checklist.</p>
               </div>
               <a href="#download" className="mt-8 flex w-full items-center justify-between rounded-xl bg-amber-400 px-5 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/10 transition hover:bg-amber-300 sm:w-fit sm:min-w-[330px]">
-                <span>Get your blueprint · £7.99</span>
+                <span>Get your blueprint · {t.priceCta}</span>
                 <ArrowRight className="size-4" />
               </a>
             </div>
@@ -1131,10 +1170,10 @@ export default function Page() {
                 <tbody className="divide-y divide-white/[0.06] text-slate-300">
                   {cableReferenceRows.map(([size, load, amps, run]) => (
                     <tr key={size}>
-                      <td className="px-3 py-3 font-medium text-amber-300">{size}</td>
+                      <td className="px-3 py-3 font-medium text-amber-300">{us ? fmtGauge(parseFloat(size), us) : size}</td>
                       <td className="px-3 py-3 text-slate-400">{load}</td>
                       <td className="px-3 py-3">{amps}</td>
-                      <td className="px-3 py-3">{run}</td>
+                      <td className="px-3 py-3">{us ? fmtLen(parseFloat(run), us) : run}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1143,7 +1182,7 @@ export default function Page() {
             <div className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-4">
               <div className="flex items-start gap-3">
                 <Info className="mt-0.5 size-4 shrink-0 text-amber-400" />
-                <p className="text-xs leading-5 text-slate-400"><span className="font-semibold text-slate-200">12V DC only.</span> Extra-low voltage DC guidance follows BS EN 1648-1 / ISO 10133 — BS 7671 (Section 721) applies to the 230V AC hookup side. Ratings are indicative; confirm installation method, ambient temperature, grouping and voltage drop before selecting final protection.</p>
+                <p className="text-xs leading-5 text-slate-400"><span className="font-semibold text-slate-200">12V DC only.</span> {us ? 'Extra-low voltage DC guidance follows ABYC E-11 — NEC Article 551 / NFPA 1192 applies to the 120V AC shore-power side.' : 'Extra-low voltage DC guidance follows BS EN 1648-1 / ISO 10133 — BS 7671 (Section 721) applies to the 230V AC hookup side.'} Ratings are indicative; confirm installation method, ambient temperature, grouping and voltage drop before selecting final protection.</p>
               </div>
             </div>
           </div>
@@ -1164,14 +1203,14 @@ export default function Page() {
                 </select>
               </label>
               <label className="text-xs text-slate-400">
-                One-way run <span className="float-right font-medium text-slate-200">{state.circuitDistance} m</span>
+                One-way run <span className="float-right font-medium text-slate-200">{fmtLen(state.circuitDistance, us)}</span>
                 <input className="mt-4 w-full accent-amber-400" type="range" min="1" max="10" value={state.circuitDistance} onChange={(e) => update({ circuitDistance: Number(e.target.value) })} />
               </label>
             </div>
             <div className="mt-6 grid grid-cols-2 gap-3">
               <div className="rounded-xl bg-slate-950/50 p-4">
                 <p className="text-[10px] uppercase tracking-wider text-slate-500">Recommended wire</p>
-                <p className="mt-1 text-xl font-semibold text-amber-300">{circuitResult.size} mm²</p>
+                <p className="mt-1 text-xl font-semibold text-amber-300">{fmtGauge(circuitResult.size, us)}</p>
               </div>
               <div className="rounded-xl bg-slate-950/50 p-4">
                 <p className="text-[10px] uppercase tracking-wider text-slate-500">Fuse size</p>
@@ -1179,7 +1218,7 @@ export default function Page() {
               </div>
             </div>
             <div className={`mt-3 flex items-center justify-between rounded-xl border px-4 py-3 ${circuitResult.pass ? 'border-emerald-400/20 bg-emerald-400/[0.06]' : 'border-red-400/20 bg-red-400/[0.06]'}`}>
-              <span className="text-xs text-slate-400">Voltage drop at {state.circuitDistance}m</span>
+              <span className="text-xs text-slate-400">Voltage drop at {fmtLen(state.circuitDistance, us)}</span>
               <span className={`font-semibold ${circuitResult.pass ? 'text-emerald-300' : 'text-red-300'}`}>{circuitResult.dropPct.toFixed(1)}% · {circuitResult.pass ? 'PASS' : 'FAIL — increase cable'}</span>
             </div>
           </div>
@@ -1208,7 +1247,7 @@ export default function Page() {
                 Click any component marked ⓘ — MPPT, DC-DC, fuse block, inverter, shunt — for an exploded view with terminal-by-terminal wiring steps.
               </p>
             </div>
-            {!unlocked && <UnlockGate section="schematic" onUnlock={openCheckout} />}
+            {!unlocked && <UnlockGate section="schematic" price={t.priceCta} onUnlock={openCheckout} />}
           </div>
         </section>
 
@@ -1227,7 +1266,7 @@ export default function Page() {
           </div>
           <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-4">
             <label className="block max-w-xs text-xs text-slate-400">
-              Typical branch run <span className="float-right font-medium text-slate-200">{state.branchRun} m</span>
+              Typical branch run <span className="float-right font-medium text-slate-200">{fmtLen(state.branchRun, us)}</span>
               <input className="mt-3 w-44 accent-amber-400" type="range" min="2" max="10" value={state.branchRun} onChange={(e) => update({ branchRun: Number(e.target.value) })} />
             </label>
             <div>
@@ -1274,9 +1313,9 @@ export default function Page() {
                           <tr key={b.name}>
                             <td className="px-4 py-2.5 font-medium text-slate-200">{b.name}</td>
                             <td className="px-4 py-2.5 text-slate-400">{b.amps.toFixed(1)}A</td>
-                            <td className="px-4 py-2.5 text-amber-300">{b.wireMm2}mm²</td>
+                            <td className="px-4 py-2.5 text-amber-300">{fmtGauge(b.wireMm2, us)}</td>
                             <td className="px-4 py-2.5 text-amber-300">{b.fuseA}A blade</td>
-                            <td className="px-4 py-2.5 text-slate-400">{b.metres}m</td>
+                            <td className="px-4 py-2.5 text-slate-400">{fmtLen(b.metres, us)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1291,9 +1330,9 @@ export default function Page() {
                               <tr key={b.name}>
                                 <td className="px-4 py-2.5 font-medium text-slate-200">{b.name}</td>
                                 <td className="px-4 py-2.5 text-slate-400">{b.amps.toFixed(1)}A</td>
-                                <td className="px-4 py-2.5 text-amber-300">{b.wireMm2}mm²</td>
+                                <td className="px-4 py-2.5 text-amber-300">{fmtGauge(b.wireMm2, us)}</td>
                                 <td className="px-4 py-2.5 text-amber-300">{b.fuseA}A blade</td>
-                                <td className="px-4 py-2.5 text-slate-400">{b.metres}m</td>
+                                <td className="px-4 py-2.5 text-slate-400">{fmtLen(b.metres, us)}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1315,7 +1354,7 @@ export default function Page() {
                             }}
                             className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-bold leading-snug text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300 sm:w-auto"
                           >
-                            Unlock Full Circuit Schedule &amp; Printable PDF Blueprint — £7.99 <ArrowRight className="size-4 shrink-0" />
+                            Unlock Full Circuit Schedule &amp; Printable PDF Blueprint — {t.priceCta} <ArrowRight className="size-4 shrink-0" />
                           </button>
                           <p className="mt-2.5 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · 30-day money-back · instant PDF + on-page unlock</p>
                         </div>
@@ -1334,23 +1373,23 @@ export default function Page() {
               </div>
               {bomExtras}
             </div>
-            {!unlocked && <UnlockGate section="bom" onUnlock={openCheckout} />}
+            {!unlocked && <UnlockGate section="bom" price={t.priceCta} onUnlock={openCheckout} />}
           </div>
         </section>
 
         <section className="print-protected mt-5 rounded-2xl border border-amber-400/20 bg-gradient-to-br from-[#211b11] to-[#111822] p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">09 / 240V AC mains sizing</p>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">09 / {t.acVolts} AC mains sizing</p>
               <h2 className="text-lg font-semibold text-white">Inverter output to 3-pin sockets</h2>
             </div>
             <ShieldCheck className="size-5 shrink-0 text-emerald-400" />
           </div>
-          <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-400">This is a separate AC circuit and must not be sized like the 12V DC wiring above. Use <span className="font-semibold text-amber-300">2.5mm² 3-core flexible cable</span> from the inverter output to a proper consumer unit with RCD protection, installed and tested by a qualified person.</p>
+          <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-400">This is a separate AC circuit and must not be sized like the 12V DC wiring above. Use <span className="font-semibold text-amber-300">{t.shoreCable}</span> from the inverter output to a proper {t.consumerUnit} with {t.rcd} protection, installed and tested by a qualified person.</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">Cable</p><p className="mt-1 text-sm font-semibold text-slate-200">2.5mm² 3-core flex</p></div>
-            <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">Protection</p><p className="mt-1 text-sm font-semibold text-slate-200">Consumer unit + RCD</p></div>
-            <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">Scope</p><p className="mt-1 text-sm font-semibold text-slate-200">240V AC only</p></div>
+            <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">Cable</p><p className="mt-1 text-sm font-semibold text-slate-200">{us ? '10/3 or 12/3 AWG' : '2.5mm² 3-core flex'}</p></div>
+            <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">Protection</p><p className="mt-1 text-sm font-semibold text-slate-200">{t.consumerUnitTitle} + {t.rcd}</p></div>
+            <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">Scope</p><p className="mt-1 text-sm font-semibold text-slate-200">{t.acVolts} AC only</p></div>
           </div>
         </section>
 
@@ -1360,7 +1399,7 @@ export default function Page() {
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">10 / Smart alternator advisor</p>
               <h2 className="mt-1 text-lg font-semibold text-white">Euro 6 and BlueMotion charging</h2>
-              <p className="mt-2 max-w-4xl text-xs leading-5 text-slate-400">Modern Euro 6 / BlueMotion vehicles use smart alternators that reduce output once the starter battery is charged. A conventional split-charge relay may undercharge the leisure bank; use a smart DC-DC charger such as <span className="font-semibold text-slate-200">Victron Orion-Tr Smart or Renogy</span> with ignition/D+ sensing, correctly fused at both batteries.</p>
+              <p className="mt-2 max-w-4xl text-xs leading-5 text-slate-400">Modern Euro 6 / BlueMotion vehicles use smart alternators that reduce output once the starter battery is charged. A conventional split-charge relay may undercharge the {t.houseBattery} bank; use a smart DC-DC charger such as <span className="font-semibold text-slate-200">Victron Orion-Tr Smart or Renogy</span> with ignition/D+ sensing, correctly fused at both batteries.</p>
             </div>
           </div>
         </section>
@@ -1373,7 +1412,7 @@ export default function Page() {
             </div>
             <ShieldCheck className="size-5 shrink-0 text-emerald-400" />
           </div>
-          <p className="mt-2 max-w-4xl text-xs leading-5 text-slate-400">The fuse protects the cable, not the appliance. Place high-current protection within 300mm of the battery positive terminal, use correctly rated interrupt capacity, and have AC work installed and tested by a qualified person.</p>
+          <p className="mt-2 max-w-4xl text-xs leading-5 text-slate-400">The fuse protects the cable, not the appliance. Place high-current protection {us ? 'within 7 inches' : 'within 300mm'} of the battery positive terminal{us ? ' (ABYC E-11; up to 40 in if the cable is sheathed)' : ''}, use correctly rated interrupt capacity, and have AC work installed and tested by a qualified person.</p>
           <div className="mt-5 grid gap-5 lg:grid-cols-2">
             <div className="overflow-hidden rounded-xl border border-white/[0.07]">
               <div className="border-b border-white/[0.07] bg-slate-950/40 px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-amber-300">Inverter & high-current fuses</div>
@@ -1385,16 +1424,16 @@ export default function Page() {
                   {inverterFuseRows.map(([inverter, type, rating, cable]) => (
                     <tr key={inverter}>
                       <td className="px-3 py-2.5 font-medium text-slate-200">{inverter}</td>
-                      <td className="px-3 py-2.5 text-slate-400">{type}</td>
+                      <td className="px-3 py-2.5 text-slate-400">{us ? type.replace(/MEGA/g, 'MRBF') : type}</td>
                       <td className="px-3 py-2.5 text-amber-300">{rating}</td>
-                      <td className="px-3 py-2.5">{cable}</td>
+                      <td className="px-3 py-2.5">{fmtGaugeRange(cable, us)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
             <div className="overflow-hidden rounded-xl border border-white/[0.07]">
-              <div className="border-b border-white/[0.07] bg-slate-950/40 px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-amber-300">ATC / ATM branch fuse schedule</div>
+              <div className="border-b border-white/[0.07] bg-slate-950/40 px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-amber-300">{us ? 'ATO / ATC blade fuse schedule' : 'ATC / ATM branch fuse schedule'}</div>
               <table className="w-full text-left text-xs">
                 <thead className="text-[10px] uppercase tracking-wider text-slate-500">
                   <tr><th className="px-3 py-2.5">Circuit</th><th className="px-3 py-2.5">Fuse</th><th className="px-3 py-2.5">Wire</th></tr>
@@ -1404,7 +1443,7 @@ export default function Page() {
                     <tr key={circuitName}>
                       <td className="px-3 py-2.5 text-slate-200">{circuitName}</td>
                       <td className="px-3 py-2.5 text-amber-300">{fuse}</td>
-                      <td className="px-3 py-2.5">{cable}</td>
+                      <td className="px-3 py-2.5">{fmtGaugeRange(cable, us)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1413,7 +1452,7 @@ export default function Page() {
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">Solar protection</p><p className="mt-1 text-xs leading-5 text-slate-300">Panel side: 1.25 × I<sub>sc</sub>. Battery side: match MPPT output and cable; a 100/30 typically uses 40A.</p></div>
-            <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">DC-DC chargers</p><p className="mt-1 text-xs leading-5 text-slate-300">Fuse both starter and leisure battery ends: 30A/40A/70–80A for 20A/30A/50A chargers.</p></div>
+            <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">DC-DC chargers</p><p className="mt-1 text-xs leading-5 text-slate-300">Fuse both starter and {t.houseBattery} battery ends: 30A/40A/70–80A for 20A/30A/50A chargers.</p></div>
             <div className="rounded-xl bg-slate-950/45 p-4"><p className="text-[10px] uppercase tracking-wider text-slate-500">System management</p><p className="mt-1 text-xs leading-5 text-slate-300">SmartShunt stays in the full negative return with a 1A supply fuse. BatteryProtect guards loads; isolate the main positive with a heavy-duty cut-off.</p></div>
           </div>
         </section>
@@ -1442,7 +1481,7 @@ export default function Page() {
               <p className="mt-2 text-[10px] text-slate-500">Structure of the finished document — figures above are live from your build.</p>
             </div>
             <button onClick={() => setBlueprintOpen(true)} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-300">
-              Preview the £7.99 blueprint <ArrowRight className="size-4" />
+              Preview the {t.priceCta} blueprint <ArrowRight className="size-4" />
             </button>
             <script
               type="application/ld+json"
@@ -1469,7 +1508,7 @@ export default function Page() {
             <h3 className="mt-2 text-xl font-semibold text-white">Download the full plan</h3>
             <p className="mt-2 text-xs leading-5 text-slate-500">Stripe-secured purchase for the complete PDF blueprint.</p>
             <button onClick={() => setBlueprintOpen(true)} className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-3.5 text-center text-sm font-bold leading-snug text-slate-950 hover:bg-amber-300">
-              Get Your Personalised Electrical Blueprint – £7.99
+              Get Your Personalised Electrical Blueprint – {t.priceCta}
             </button>
             <p className="mt-2 text-center text-[10px] font-bold uppercase tracking-wider text-amber-400">Winter offer — usually £9.99 · ends 31 January</p>
             <p className="mt-3 text-center text-[11px] leading-5 text-slate-500">Your complete electrical design, organised into one professional, printable document. No need to manually copy down all your calculations, components and wiring information.</p>
@@ -1500,7 +1539,7 @@ export default function Page() {
                   <p>Battery bank ....... {totals.batteryAh}Ah {state.chemistry}</p>
                   <p>Solar array ........ {totals.solarW}W → {totals.mpptA}A MPPT</p>
                   {totals.inverterW > 0 && <p>Inverter ............ {totals.inverterW}W pure sine</p>}
-                  <p>Main cable ......... {totals.mainCable.size}mm² · {totals.mainFuseA}A MEGA fuse</p>
+                  <p>Main cable ......... {fmtGauge(totals.mainCable.size, us)} · {totals.mainFuseA}A {t.mainFuseType} fuse</p>
                   <p>Branch circuits .... {totals.branches.length} fused runs</p>
                 </div>
                 <p className="mt-2 border-t border-slate-200 pt-1.5 text-[8px] leading-3 text-slate-400">Live excerpt from your build — the full PDF includes the wiring schematic, complete fuse/cable schedule and compliance checklist.</p>
@@ -1531,7 +1570,7 @@ export default function Page() {
                 disabled={downloading}
                 className="mt-5 w-full rounded-lg bg-amber-400 px-4 py-3 text-center text-sm font-bold leading-snug text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
               >
-                {downloading ? 'Redirecting to checkout…' : 'Get Your Personalised Electrical Blueprint – £7.99'}
+                {downloading ? 'Redirecting to checkout…' : `Get Your Personalised Electrical Blueprint – ${t.priceCta}`}
               </button>
               <p className="mt-2.5 text-center text-[10px] leading-4 text-slate-500">One wrong cable size costs more than this blueprint.</p>
               <p className="mt-3 text-center text-[11px] leading-5 text-slate-500">Your complete electrical design, organised into one professional, printable document. No need to manually copy down all your calculations, components and wiring information.</p>
@@ -1658,7 +1697,7 @@ export default function Page() {
         <section className="mt-14 rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
           <p className="text-[10px] font-bold uppercase tracking-[.18em] text-slate-500">About VanSpark</p>
           <p className="mt-3 max-w-3xl text-xs leading-5 text-slate-400">
-            VanSpark is an independent design tool built for campervan self-builders. Sizing guidance follows BS EN 1648-1 / ISO 10133 for extra-low voltage 12V DC systems and BS 7671 Section 721 for the 230V AC hookup side. All figures are guidance only — have your finished installation inspected by a qualified auto-electrician before energising.
+            VanSpark is an independent design tool built for campervan self-builders. Sizing guidance follows BS EN 1648-1 / ISO 10133 for extra-low voltage 12V DC systems and BS 7671 Section 721 for the 230V AC hookup side — US mode aligns to ABYC E-11 and NEC Article 551 for the 120V AC shore-power side. All figures are guidance only — have your finished installation inspected by a qualified auto-electrician before energising.
           </p>
           <p className="mt-3 max-w-3xl text-xs leading-5 text-slate-500">
             Some outbound links are affiliate links — if you buy through them we may earn a small commission at no extra cost to you. It keeps the calculator free.
@@ -1695,7 +1734,7 @@ export default function Page() {
         </section>
       </div>
 
-      <MobileCtaBar ready={specReady} summary={stickySummary} onAction={handleStickyCta} />
+      <MobileCtaBar ready={specReady} summary={stickySummary} price={t.priceCta} onAction={handleStickyCta} />
     </main>
   )
 }
@@ -1703,7 +1742,7 @@ export default function Page() {
 // Paywall overlay for the gated schematic + BOM. The blurred content beneath
 // stays in the DOM (inert + aria-hidden) as a teaser; the real entitlement is
 // Stripe-verified — the PDF and the on-page unlock both require a paid session.
-function UnlockGate({ section, onUnlock }: { section: 'schematic' | 'bom'; onUnlock: () => void }) {
+function UnlockGate({ section, price, onUnlock }: { section: 'schematic' | 'bom'; price: string; onUnlock: () => void }) {
   return (
     <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-[#0b0f16]/70 p-4">
       <div className="w-full max-w-sm text-center">
@@ -1720,11 +1759,27 @@ function UnlockGate({ section, onUnlock }: { section: 'schematic' | 'bom'; onUnl
           }}
           className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3.5 text-sm font-bold leading-snug text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300"
         >
-          Unlock Full Wiring Diagram &amp; Complete Component Schedule — £7.99 <ArrowRight className="size-4 shrink-0" />
+          Unlock Full Wiring Diagram &amp; Complete Component Schedule — {price} <ArrowRight className="size-4 shrink-0" />
         </button>
         <p className="mt-3 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · 30-day money-back · instant PDF + on-page unlock</p>
       </div>
     </div>
+  )
+}
+
+function LockedSpec({ masked, onUnlock }: { masked: string; onUnlock: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        trackEvent('paywall_cta_click', { section: 'summary_lock' })
+        onUnlock()
+      }}
+      title="Unlock the full build pack to reveal"
+      className="inline-flex items-center gap-1 rounded-md border border-amber-400/25 bg-amber-400/[0.07] px-1.5 py-0.5 font-semibold text-amber-300/90 transition hover:border-amber-400/50 hover:text-amber-200"
+    >
+      <Lock className="size-2.5" /> {masked}
+    </button>
   )
 }
 

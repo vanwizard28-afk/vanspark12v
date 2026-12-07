@@ -1,4 +1,5 @@
 import { Appliance, PRESET_APPLIANCES } from './electrical'
+import type { Units } from './units'
 
 export type BuildState = {
   v: 1 | 2
@@ -12,6 +13,7 @@ export type BuildState = {
   branchRun: number
   circuit: string
   circuitDistance: number
+  units: Units
 }
 
 export const DEFAULT_STATE: BuildState = {
@@ -26,6 +28,7 @@ export const DEFAULT_STATE: BuildState = {
   branchRun: 4,
   circuit: 'Water Pump',
   circuitDistance: 4,
+  units: 'uk',
 }
 
 export const STORAGE_KEY = 'vanspark-build-v1'
@@ -37,6 +40,7 @@ export const URL_PARAM = 'build'
 const SEASONS = ['Summer', 'Spring / Autumn', 'Winter'] as const
 const CHEMISTRIES = ['LiFePO4', 'AGM'] as const
 const CIRCUITS = ['Water Pump', 'LED Lighting Circuit', '12V Sockets / USB'] as const
+const UNITS = ['uk', 'us'] as const
 
 function num(value: unknown, fallback: number, min: number, max: number) {
   const n = typeof value === 'number' ? value : Number(value)
@@ -91,6 +95,7 @@ export function sanitizeState(raw: unknown): BuildState {
     branchRun: Math.round(num(r.branchRun, DEFAULT_STATE.branchRun, 2, 10)),
     circuit: typeof r.circuit === 'string' ? r.circuit : DEFAULT_STATE.circuit,
     circuitDistance: Math.round(num(r.circuitDistance, DEFAULT_STATE.circuitDistance, 1, 10)),
+    units: UNITS.includes(r.units as Units) ? (r.units as Units) : DEFAULT_STATE.units,
   }
 }
 
@@ -109,6 +114,7 @@ type CompactState = {
   r?: number
   k?: number
   m?: number
+  u?: number                  // 1 = US/imperial units
 }
 
 export function encodeState(state: BuildState): string {
@@ -130,6 +136,7 @@ export function encodeState(state: BuildState): string {
   const circuitIdx = CIRCUITS.indexOf(state.circuit as (typeof CIRCUITS)[number])
   if (circuitIdx > 0) diff.k = circuitIdx
   if (state.circuitDistance !== DEFAULT_STATE.circuitDistance) diff.m = state.circuitDistance
+  if (state.units !== DEFAULT_STATE.units) diff.u = 1
 
   const json = JSON.stringify(diff)
   return btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -171,6 +178,7 @@ function decodeCompact(raw: CompactState): BuildState {
     branchRun: raw.r,
     circuit: CIRCUITS[raw.k ?? -1] ?? DEFAULT_STATE.circuit,
     circuitDistance: raw.m,
+    units: raw.u === 1 ? 'us' : 'uk',
   })
 }
 
