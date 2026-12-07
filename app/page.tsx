@@ -55,7 +55,7 @@ import {
   type BuildState,
 } from '@/lib/build-state'
 import { downloadBlueprint } from '@/lib/pdf'
-import { fmtGauge, fmtGaugeRange, fmtLen, fmtFuseType, terms } from '@/lib/units'
+import { fmtGauge, fmtGaugeRange, fmtLen, fmtFuseType, terms, type Units } from '@/lib/units'
 import { trackEvent, trackConversion } from '@/lib/analytics'
 import { RETAILERS, affiliateProps, cableGuide, ECOWORTHY_URL, type RetailerKey } from '@/lib/retail'
 import { PRESET_BUILDS, presetState } from '@/lib/presets'
@@ -359,6 +359,12 @@ export default function Page() {
   const update = (patch: Partial<BuildState>) => {
     markDesignStarted()
     setState((s) => ({ ...s, ...patch }))
+  }
+
+  const selectUnits = (u: Units) => {
+    setUnitsDetected(false)
+    if (state.units !== u) trackEvent('units_switched', { from: state.units, to: u })
+    update({ units: u })
   }
 
   const toggleAppliance = (id: string) => {
@@ -684,11 +690,25 @@ export default function Page() {
             <button onClick={() => setState(freshDefaults())} className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-300 transition hover:border-amber-400/40 hover:text-amber-300" title="Reset to defaults">
               <RotateCcw className="size-3.5" /> Reset
             </button>
-            <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300"><ShieldCheck className="size-3.5" /> BS EN 1648</span>
+            <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300"><ShieldCheck className="size-3.5" /> {us ? 'ABYC / NEC' : 'BS EN 1648'}</span>
           </div>
-          <button className="grid size-9 place-items-center rounded-lg border border-white/10 text-slate-300 md:hidden" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Toggle navigation">
-            {mobileOpen ? <X /> : <Menu />}
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-full border border-white/10 bg-white/[0.04] p-0.5" aria-label="Electrical standard">
+              {(['uk', 'us'] as const).map((u) => (
+                <button
+                  key={u}
+                  onClick={() => selectUnits(u)}
+                  className={`rounded-full px-2 py-1 text-[10px] font-bold tracking-wider transition ${state.units === u ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'}`}
+                  aria-pressed={state.units === u}
+                >
+                  {u === 'uk' ? '🇬🇧 UK' : '🇺🇸 US'}
+                </button>
+              ))}
+            </div>
+            <button className="grid size-9 place-items-center rounded-lg border border-white/10 text-slate-300 md:hidden" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Toggle navigation">
+              {mobileOpen ? <X /> : <Menu />}
+            </button>
+          </div>
         </div>
         {mobileOpen && (
           <nav className="flex flex-col gap-4 border-t border-white/[0.07] px-5 py-4 text-sm text-slate-300 md:hidden">
@@ -710,7 +730,7 @@ export default function Page() {
             <p className="mt-5 max-w-xl text-base leading-7 text-slate-400">A practical, regulation-aware toolkit for sizing the power system behind your next adventure. Adjust your load below and get a clear architecture in seconds.</p>
             <div className="mt-7 flex flex-wrap items-center gap-5 text-xs text-slate-500">
               <span className="flex items-center gap-2"><Check className="size-4 text-emerald-400" /> Live calculations</span>
-              <span className="flex items-center gap-2"><Check className="size-4 text-emerald-400" /> BS EN 1648 aware</span>
+              <span className="flex items-center gap-2"><Check className="size-4 text-emerald-400" /> {us ? 'ABYC / NEC 551 aware' : 'BS EN 1648 aware'}</span>
               <span className="flex items-center gap-2"><Check className="size-4 text-emerald-400" /> Shareable builds</span>
             </div>
             <button onClick={openCheckout} className="mt-8 inline-flex items-center gap-2 rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300">
@@ -740,7 +760,7 @@ export default function Page() {
                 {(['uk', 'us'] as const).map((u) => (
                   <button
                     key={u}
-                    onClick={() => { setUnitsDetected(false); if (state.units !== u) trackEvent('units_switched', { from: state.units, to: u }); update({ units: u }) }}
+                    onClick={() => selectUnits(u)}
                     className={`rounded-full px-4 py-1.5 text-[11px] font-bold tracking-wider transition ${state.units === u ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'}`}
                     aria-pressed={state.units === u}
                   >
