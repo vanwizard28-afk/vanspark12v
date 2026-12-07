@@ -12,6 +12,7 @@ import {
   ExternalLink,
   Fan,
   Gauge,
+  Globe,
   Info,
   Laptop,
   Leaf,
@@ -193,6 +194,7 @@ function freshDefaults(): BuildState {
 export default function Page() {
   const [state, setState] = useState<BuildState>(freshDefaults)
   const [hydrated, setHydrated] = useState(false)
+  const [unitsDetected, setUnitsDetected] = useState(false)
   // Paid unlock for the schematic + BOM gate. Starts locked — a verified
   // purchase (or a prior one in localStorage) flips it after mount.
   const [unlocked, setUnlocked] = useState(false)
@@ -247,6 +249,7 @@ export default function Page() {
         if (Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith('America/')) {
           restored = { ...DEFAULT_STATE, units: 'us' }
           setState(restored)
+          setUnitsDetected(true)
         }
       } catch {
         // timezone unavailable — stay on UK defaults
@@ -720,29 +723,34 @@ export default function Page() {
 
         <section id="estimator" className="print-protected grid scroll-mt-24 gap-5 lg:grid-cols-[1.25fr_.75fr]">
           <div className="rounded-2xl border border-white/[0.08] bg-[#111822] shadow-2xl shadow-black/10">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/[0.07] bg-slate-950/40 px-6 py-3.5">
+              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                <Globe className="size-3.5 text-amber-400" /> Electrical standard
+              </span>
+              <div className="inline-flex rounded-full border border-white/15 bg-slate-950/60 p-0.5">
+                {(['uk', 'us'] as const).map((u) => (
+                  <button
+                    key={u}
+                    onClick={() => { setUnitsDetected(false); update({ units: u }) }}
+                    className={`rounded-full px-4 py-1.5 text-[11px] font-bold tracking-wider transition ${state.units === u ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'}`}
+                    aria-pressed={state.units === u}
+                  >
+                    {u === 'uk' ? '🇬🇧 UK · 230V · mm²' : '🇺🇸 US · 120V · AWG'}
+                  </button>
+                ))}
+              </div>
+              {unitsDetected && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/[0.08] px-3 py-1 text-[10px] font-semibold text-amber-300">
+                  <Info className="size-3 shrink-0" /> Switched to US / AWG standards based on your location
+                </span>
+              )}
+            </div>
             <div className="flex items-start justify-between border-b border-white/[0.07] px-6 py-5">
               <div>
                 <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">01 / Daily load breakdown</p>
                 <h2 className="text-lg font-semibold text-white">What are you powering?</h2>
               </div>
-              <div className="flex shrink-0 items-center gap-3">
-                <div className="text-right">
-                  <p className="mb-1.5 text-[9px] font-bold uppercase tracking-wider text-slate-500">Standard</p>
-                  <div className="inline-flex rounded-full border border-white/10 bg-white/[0.04] p-0.5">
-                    {(['uk', 'us'] as const).map((u) => (
-                      <button
-                        key={u}
-                        onClick={() => update({ units: u })}
-                        className={`rounded-full px-3 py-1.5 text-[10px] font-bold tracking-wider transition ${state.units === u ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'}`}
-                        aria-pressed={state.units === u}
-                      >
-                        {u === 'uk' ? '🇬🇧 UK · 230V · mm²' : '🇺🇸 US · 120V · AWG'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-slate-800/80 p-2 text-slate-400"><Gauge className="size-5" /></div>
-              </div>
+              <div className="rounded-lg bg-slate-800/80 p-2 text-slate-400"><Gauge className="size-5" /></div>
             </div>
             <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.07] px-4 py-3 sm:px-5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Start from</span>
