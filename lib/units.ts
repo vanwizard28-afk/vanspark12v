@@ -62,6 +62,6 @@ export function terms(us: boolean) {
     standard: us
       ? 'ABYC E-11 / NEC Article 551 aware guidance'
       : 'BS EN 1648 / BS 7671 §721 aware guidance',
-    priceCta: us ? '~$10 USD (£7.99)' : '£7.99',
+    priceCta: us ? '~$17 USD (£12.99)' : '£12.99',
   }
 }

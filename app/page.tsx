@@ -295,7 +295,7 @@ export default function Page() {
           return downloadBlueprint(paid, sizeSystem(paid)).then(() => data)
         })
         .then((data) => {
-          trackEvent('purchase', { value: 7.99, currency: 'GBP' })
+          trackEvent('purchase', { value: 12.99, currency: 'GBP' })
           trackEvent('payment_success')
           // Google Ads conversion — deduped per Stripe session in
           // sessionStorage so a refresh of the success URL never
@@ -310,7 +310,7 @@ export default function Page() {
           }
           if (!already) {
             // Buyer email feeds enhanced conversions (gtag hashes it before sending).
-            trackConversion({ value: 7.99, currency: 'GBP', transactionId: sessionId, email: data.email })
+            trackConversion({ value: 12.99, currency: 'GBP', transactionId: sessionId, email: data.email })
           }
         })
         .catch(() => setBlueprintOpen(true))
@@ -323,7 +323,7 @@ export default function Page() {
   // covers preview clicks, the hero/sticky CTAs and the cancelled-return path.
   useEffect(() => {
     if (blueprintOpen) {
-      trackEvent('view_item', { value: 7.99, currency: 'GBP', item_name: 'VanSpark 12V Pro Build Blueprint' })
+      trackEvent('view_item', { value: 12.99, currency: 'GBP', item_name: 'VanSpark 12V Pro Build Blueprint' })
       if (!previewTrackedRef.current) {
         previewTrackedRef.current = true
         trackEvent('pdf_preview_viewed', { source: 'modal' })
@@ -422,13 +422,13 @@ export default function Page() {
     setDownloading(true)
     setCheckoutError(false)
     trackEvent('blueprint_click', { daily_wh: Math.round(totals.dailyWh), inverter_w: totals.inverterW })
-    trackEvent('begin_checkout', { value: 7.99, currency: 'GBP' })
-    trackEvent('purchase_clicked', { value: 7.99, currency: 'GBP' })
+    trackEvent('begin_checkout', { value: 12.99, currency: 'GBP' })
+    trackEvent('purchase_clicked', { value: 12.99, currency: 'GBP' })
     try {
       const res = await fetch('/api/checkout', { method: 'POST' })
       const { url } = await res.json().catch(() => ({}))
       if (res.ok && url) {
-        trackEvent('stripe_checkout_reached', { value: 7.99, currency: 'GBP' })
+        trackEvent('stripe_checkout_reached', { value: 12.99, currency: 'GBP' })
         window.location.href = url
         return
       }
@@ -734,7 +734,7 @@ export default function Page() {
               <span className="flex items-center gap-2"><Check className="size-4 text-emerald-400" /> Shareable builds</span>
             </div>
             <button onClick={openCheckout} className="mt-8 inline-flex items-center gap-2 rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300">
-              Get your personalised blueprint · {t.priceCta} <ArrowRight className="size-4" />
+              Save my build · {t.priceCta} <ArrowRight className="size-4" />
             </button>
           </div>
           <div className="relative overflow-hidden rounded-2xl border border-amber-400/20 bg-gradient-to-br from-[#141d2b] to-[#0c1119] p-6 shadow-2xl shadow-black/20">
@@ -746,7 +746,7 @@ export default function Page() {
 
         <div className="print-notice" role="note">
           <h2 className="text-xl font-bold">Official VanSpark 12V Pro Blueprint</h2>
-          <p className="mt-3">Thanks for printing — the on-screen grids are optimised for live use, so they print as a summary only. For the full build-ready documentation, formatted for the workshop and generated from your exact configuration, the £7.99 PDF Blueprint has everything below.</p>
+          <p className="mt-3">Thanks for printing — the on-screen grids are optimised for live use, so they print as a summary only. For the full build-ready documentation, formatted for the workshop and generated from your exact configuration, the £12.99 PDF build pack has everything below.</p>
           <p className="mt-3 font-semibold">Includes the Master Wiring Schematic, Full Circuit Fuse/Cable Schedule, Equipment BOM, and Safety &amp; Compliance Checklist.</p>
         </div>
 
@@ -1037,12 +1037,12 @@ export default function Page() {
             <div className="mt-4 grid gap-5 overflow-hidden rounded-2xl border border-amber-400/25 bg-gradient-to-br from-amber-400/[0.09] to-[#111822] p-5 sm:grid-cols-[1.05fr_.95fr] sm:items-center sm:p-6">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">Your build pack is ready</p>
-                <h3 className="mt-1.5 text-xl font-semibold tracking-tight text-white">Take Your Custom Build Sheet Into the Van</h3>
-                <p className="mt-2 max-w-md text-xs leading-5 text-slate-400">Unlock every fuse rating, terminal lug size and cable-run detail — plus the printable wiring schematic and complete parts shopping list.</p>
+                <h3 className="mt-1.5 text-xl font-semibold tracking-tight text-white">Save My Build — Printable Workshop PDF</h3>
+                <p className="mt-2 max-w-md text-xs leading-5 text-slate-400">Your exact appliances, cable runs, fuse ratings, schematic &amp; shopping cut-list. Print it, take it to the van, and tick it off as you wire.</p>
                 <button onClick={() => { trackEvent('paywall_cta_click', { section: 'results_card' }); openCheckout() }} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300 sm:w-auto">
-                  Download Full PDF Build Pack — {t.priceCta} <ArrowRight className="size-4" />
+                  Save My Build — {t.priceCta} <ArrowRight className="size-4" />
                 </button>
-                <p className="mt-2.5 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · 30-day money-back · instant PDF + on-page unlock</p>
+                <p className="mt-2.5 text-[10px] leading-4 text-slate-500">One-time payment · Instant PDF build pack · 30-day money-back</p>
               </div>
               <div className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-slate-950/70">
                 <div inert aria-hidden="true" className="pointer-events-none select-none blur-[5px]">
@@ -1133,11 +1133,11 @@ export default function Page() {
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-400 text-slate-950"><Check className="size-5" /></span>
                 <div>
                   <h2 className="text-sm font-semibold text-white">Your electrical design is ready.</h2>
-                  <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400">Download your personalised blueprint to keep all your calculations, wiring information and component requirements together.</p>
+                  <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400">Save your build — the printable workshop PDF keeps every calculation, fuse rating and shopping item together.</p>
                 </div>
               </div>
               <button onClick={openCheckout} className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300">
-                Get blueprint · {t.priceCta} <ArrowRight className="size-4" />
+                Save My Build · {t.priceCta} <ArrowRight className="size-4" />
               </button>
             </div>
           </section>
@@ -1179,10 +1179,10 @@ export default function Page() {
               <div>
                 <div className="mb-4 flex size-10 items-center justify-center rounded-xl bg-amber-400 text-slate-950"><Leaf className="size-5" /></div>
                 <h2 className="max-w-md text-2xl font-semibold tracking-tight text-white">Take the guesswork out of your build.</h2>
-                <p className="mt-3 max-w-md text-sm leading-6 text-slate-400">Get the complete printable blueprint with wiring diagrams, fuse schedules, component links, and an installation checklist.</p>
+                <p className="mt-3 max-w-md text-sm leading-6 text-slate-400">Save your build as a printable workshop PDF — wiring schematic, fuse schedule, shopping cut-list and an installation checklist.</p>
               </div>
               <a href="#download" className="mt-8 flex w-full items-center justify-between rounded-xl bg-amber-400 px-5 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/10 transition hover:bg-amber-300 sm:w-fit sm:min-w-[330px]">
-                <span>Get your blueprint · {t.priceCta}</span>
+                <span>Save My Build · {t.priceCta}</span>
                 <ArrowRight className="size-4" />
               </a>
             </div>
@@ -1391,9 +1391,9 @@ export default function Page() {
                             }}
                             className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-bold leading-snug text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300 sm:w-auto"
                           >
-                            Unlock Full Circuit Schedule &amp; Printable PDF Blueprint — {t.priceCta} <ArrowRight className="size-4 shrink-0" />
+                            Save My Build — {t.priceCta} <ArrowRight className="size-4 shrink-0" />
                           </button>
-                          <p className="mt-2.5 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · 30-day money-back · instant PDF + on-page unlock</p>
+                          <p className="mt-2.5 text-[10px] leading-4 text-slate-500">One-time payment · Instant PDF build pack · 30-day money-back</p>
                         </div>
                       </div>
                     </div>
@@ -1518,7 +1518,7 @@ export default function Page() {
               <p className="mt-2 text-[10px] text-slate-500">Structure of the finished document — figures above are live from your build.</p>
             </div>
             <button onClick={() => setBlueprintOpen(true)} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-300">
-              Preview the {t.priceCta} blueprint <ArrowRight className="size-4" />
+              Preview the {t.priceCta} build pack <ArrowRight className="size-4" />
             </button>
             <script
               type="application/ld+json"
@@ -1531,7 +1531,7 @@ export default function Page() {
                   brand: { '@type': 'Brand', name: 'VanSpark 12V Pro' },
                   offers: {
                     '@type': 'Offer',
-                    price: '7.99',
+                    price: '12.99',
                     priceCurrency: 'GBP',
                     availability: 'https://schema.org/InStock',
                     url: 'https://vanspark.co.uk/#download',
@@ -1542,12 +1542,13 @@ export default function Page() {
           </div>
           <div className="rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
             <p className="text-[10px] font-bold uppercase tracking-[.18em] text-slate-500">Secure checkout</p>
-            <h3 className="mt-2 text-xl font-semibold text-white">Download the full plan</h3>
-            <p className="mt-2 text-xs leading-5 text-slate-500">Stripe-secured purchase for the complete PDF blueprint.</p>
-            <button onClick={() => setBlueprintOpen(true)} className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-3.5 text-center text-sm font-bold leading-snug text-slate-950 hover:bg-amber-300">
-              Get Your Personalised Electrical Blueprint – {t.priceCta}
+            <h3 className="mt-2 text-xl font-semibold text-white">Save My Build — Printable Workshop PDF</h3>
+            <p className="mt-2 text-xs leading-5 text-slate-500">Your exact appliances, cable runs, fuse ratings, schematic &amp; shopping cut-list. Print it, take it to the van, and tick it off as you wire.</p>
+            <p className="mt-5 text-center text-[10px] leading-4 text-slate-500">Engineered from 20 years of real campervan conversions · Instant PDF download · 30-day money-back guarantee</p>
+            <button onClick={() => setBlueprintOpen(true)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-3.5 text-center text-sm font-bold leading-snug text-slate-950 hover:bg-amber-300">
+              Save My Build — {t.priceCta}
             </button>
-            <p className="mt-2 text-center text-[10px] font-bold uppercase tracking-wider text-amber-400">Winter offer — usually £9.99 · ends 31 January</p>
+            <p className="mt-2 text-center text-[10px] font-bold uppercase tracking-wider text-amber-400">One-time payment · Instant PDF build pack</p>
             <p className="mt-3 text-center text-[11px] leading-5 text-slate-500">Your complete electrical design, organised into one professional, printable document. No need to manually copy down all your calculations, components and wiring information.</p>
           </div>
         </section>
@@ -1559,8 +1560,8 @@ export default function Page() {
             <div className="max-h-[90vh] max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-amber-400/25 bg-[#111822] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">Blueprint preview</p>
-                  <h2 id="blueprint-title" className="mt-1 text-xl font-semibold text-white">VanSpark 12V Pro PDF</h2>
+                  <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">Build pack preview</p>
+                  <h2 id="blueprint-title" className="mt-1 text-xl font-semibold text-white">Save My Build — Printable Workshop PDF</h2>
                 </div>
                 <button onClick={() => setBlueprintOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="Close preview"><X /></button>
               </div>
@@ -1585,8 +1586,8 @@ export default function Page() {
                 <div className="flex items-center gap-3">
                   <div className="grid size-10 place-items-center rounded-lg bg-amber-400 text-slate-950"><ShoppingCart className="size-5" /></div>
                   <div>
-                    <p className="text-sm font-semibold text-white">Professional electrical blueprint</p>
-                    <p className="text-xs text-slate-500">Instant PDF download · <span className="line-through">£9.99</span> £7.99 winter offer</p>
+                    <p className="text-sm font-semibold text-white">Your personalised build pack</p>
+                    <p className="text-xs text-slate-500">Instant PDF download · One-time payment</p>
                   </div>
                 </div>
                 <ul className="mt-5 grid gap-2.5 text-sm text-slate-300">
@@ -1602,12 +1603,13 @@ export default function Page() {
                   ))}
                 </ul>
               </div>
+              <p className="mt-5 text-center text-[10px] leading-4 text-slate-500">Engineered from 20 years of real campervan conversions · Instant PDF download · 30-day money-back guarantee</p>
               <button
                 onClick={handleBlueprint}
                 disabled={downloading}
-                className="mt-5 w-full rounded-lg bg-amber-400 px-4 py-3 text-center text-sm font-bold leading-snug text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
+                className="mt-3 w-full rounded-lg bg-amber-400 px-4 py-3 text-center text-sm font-bold leading-snug text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
               >
-                {downloading ? 'Redirecting to checkout…' : `Get Your Personalised Electrical Blueprint – ${t.priceCta}`}
+                {downloading ? 'Redirecting to checkout…' : `Save My Build — ${t.priceCta}`}
               </button>
               <p className="mt-2.5 text-center text-[10px] leading-4 text-slate-500">One wrong cable size costs more than this blueprint.</p>
               <p className="mt-3 text-center text-[11px] leading-5 text-slate-500">Your complete electrical design, organised into one professional, printable document. No need to manually copy down all your calculations, components and wiring information.</p>
@@ -1796,9 +1798,9 @@ function UnlockGate({ section, price, onUnlock }: { section: 'schematic' | 'bom'
           }}
           className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3.5 text-sm font-bold leading-snug text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300"
         >
-          Unlock Full Wiring Diagram &amp; Complete Component Schedule — {price} <ArrowRight className="size-4 shrink-0" />
+          Save My Build — {price} <ArrowRight className="size-4 shrink-0" />
         </button>
-        <p className="mt-3 text-[10px] leading-4 text-slate-500">Winter offer — usually £9.99 · 30-day money-back · instant PDF + on-page unlock</p>
+        <p className="mt-3 text-[10px] leading-4 text-slate-500">One-time payment · Instant PDF build pack · 30-day money-back</p>
       </div>
     </div>
   )
