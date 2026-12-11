@@ -708,7 +708,7 @@ export default function Page() {
           <a href="#top" className="flex items-center gap-3" aria-label="VanSpark home">
             <span className="grid size-9 place-items-center rounded-xl bg-amber-400 text-slate-950 shadow-[0_0_24px_rgba(251,191,36,.25)]"><Zap className="size-5 fill-current" /></span>
             <span>
-              <span className="block text-sm font-bold tracking-tight">VanSpark <span className="text-amber-400">12V Pro</span></span>
+              <span className="block text-sm font-bold tracking-tight">VanSpark <span className="text-amber-400">{state.sysVolts}V Pro</span></span>
               <span className="hidden text-[10px] uppercase tracking-[.18em] text-slate-500 sm:block">Electrical design system</span>
             </span>
           </a>
