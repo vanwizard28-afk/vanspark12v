@@ -51,6 +51,7 @@ import {
   INVERTER_RUN_M,
   SOLAR_DERATE,
   COPPER_RESISTIVITY,
+  parallelPairSize,
   type Appliance,
 } from '@/lib/electrical'
 import {
@@ -555,7 +556,7 @@ export default function Page() {
       shop: 'amazon',
       href: `https://www.amazon.co.uk/s?k=${gauge}mm2+tri-rated+cable`,
     })),
-    { item: `${t.mainFuseType} fuse + holder`, spec: `≤${us ? '7 in' : '300mm'} from battery + · ${totals.mainFuseA}A`, qtyN: 1, guide: [15, 30], shop: 'amazon', href: `https://www.amazon.co.uk/s?k=mega+fuse+${totals.mainFuseA}a+holder` },
+    { item: `${fmtFuseType(totals.mainFuseType, us)} fuse + holder`, spec: `≤${us ? '7 in' : '300mm'} from battery + · ${totals.mainFuseA}A`, qtyN: 1, guide: [15, 30], shop: 'amazon', href: `https://www.amazon.co.uk/s?k=mega+fuse+${totals.mainFuseA}a+holder` },
     ...(totals.inverterSupply
       ? [
           { item: 'Inverter DC supply cable', spec: `${fmtGauge(totals.inverterSupply.cable.size, us)} heavy-duty · ${Math.round(totals.inverterSupply.amps)}A draw · ≤${fmtLen(INVERTER_RUN_M, us)} run`, qtyN: 1, guide: cableGuide(totals.inverterSupply.cable.size, INVERTER_RUN_M * 2), shop: 'amazon' as RetailerKey, href: `https://www.amazon.co.uk/s?k=${totals.inverterSupply.cable.size}mm2+battery+inverter+cable` },
@@ -1077,7 +1078,7 @@ export default function Page() {
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Daily energy balance</p>
             <p className="flex items-center gap-1.5 text-[11px] text-slate-300"><Zap className="size-3.5 text-amber-400" /> <span className="font-semibold text-slate-200">{Math.round(totals.dailyWh)} Wh</span> consumed</p>
             <p className="flex items-center gap-1.5 text-[11px] text-slate-300"><Sun className="size-3.5 text-amber-400" /> <span className="font-semibold text-slate-200">{solarYieldDay} Wh</span> solar</p>
-            <p className="flex items-center gap-1.5 text-[11px] text-slate-300"><Waves className="size-3.5 text-amber-400" /> <span className="font-semibold text-slate-200">{dcDcWh} Wh</span> alternator</p>
+            <p className="flex items-center gap-1.5 text-[11px] text-slate-300"><Waves className="size-3.5 text-amber-400" /> <span className="font-semibold text-slate-200">{dcDcWh} Wh</span> alternator (~30A)</p>
             <p className={`ml-auto flex items-center gap-1.5 text-[11px] font-semibold ${netWh >= 0 ? 'text-emerald-300' : 'text-red-300'}`}>
               {netWh >= 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
               {netWh >= 0 ? `+${netWh}` : netWh} Wh {netWh >= 0 ? 'surplus' : 'deficit'}/day
@@ -1139,6 +1140,11 @@ export default function Page() {
                   {totals.inverterSupply.heavyDuty && (
                     <p className="leading-4 text-amber-300/90">High current — fuse {t.fuseWithin}, crimped lugs, run ≤{fmtLen(INVERTER_RUN_M, us)}</p>
                   )}
+                  {!totals.inverterSupply.cable.pass && (
+                    <p className="leading-4 text-red-300">
+                      Beyond single-cable limits — {(() => { const pair = parallelPairSize(totals.inverterSupply.cable, totals.inverterSupply.fuseA); return pair ? `use parallel 2× ${fmtGauge(pair, us)} runs (equal length)` : 'use parallel runs' })()} or a higher-voltage bank
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="mt-5 flex items-center gap-2 text-[11px] text-emerald-300">
@@ -1165,7 +1171,7 @@ export default function Page() {
                 </div>
                 <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px] text-slate-400">
                   Drop <LockedSpec masked="•.•%" onUnlock={openCheckout} />
-                  Fuse <LockedSpec masked={`•••A ${t.mainFuseType}`} onUnlock={openCheckout} />
+                  Fuse <LockedSpec masked={`•••A ${fmtFuseType(totals.mainFuseType, us)}`} onUnlock={openCheckout} />
                   Lugs <LockedSpec masked="M•" onUnlock={openCheckout} />
                 </p>
               </div>
@@ -1268,7 +1274,7 @@ export default function Page() {
               ))}
             </div>
             <p className="mt-4 text-[11px] leading-4 text-slate-400">{energyVerdict}</p>
-            <p className="mt-1.5 text-[10px] text-slate-600">Assumes real-world derated yield{state.driveHours > 0 ? `, plus ~${dcDcWh} Wh/day from the 30A DC-DC over ${state.driveHours}h of driving` : ''}. Shore hookup refills the bank overnight.</p>
+            <p className="mt-1.5 text-[10px] text-slate-600">Assumes real-world derated yield{state.driveHours > 0 ? `, plus ~${dcDcWh} Wh/day from a ~30A DC-DC charger at ${state.sysVolts}V bank voltage over ${state.driveHours}h of driving` : ''}. Shore hookup refills the bank overnight.</p>
           </div>
         </section>
 
@@ -1723,7 +1729,7 @@ export default function Page() {
                   <p>Battery bank ....... {totals.batteryAh}Ah {state.chemistry} @ {state.sysVolts}V</p>
                   <p>Solar array ........ {totals.solarW}W → {totals.mpptA}A MPPT</p>
                   {totals.inverterW > 0 && <p>Inverter ............ {totals.inverterW}W pure sine</p>}
-                  <p>Main cable ......... {fmtGauge(totals.mainCable.size, us)} · {totals.mainFuseA}A {t.mainFuseType} fuse</p>
+                  <p>Main cable ......... {fmtGauge(totals.mainCable.size, us)} · {totals.mainFuseA}A {fmtFuseType(totals.mainFuseType, us)} fuse</p>
                   <p>Branch circuits .... {totals.branches.length} fused runs</p>
                 </div>
                 <p className="mt-2 border-t border-slate-200 pt-1.5 text-[8px] leading-3 text-slate-400">Live excerpt from your build — the full PDF includes the wiring schematic, complete fuse/cable schedule and compliance checklist.</p>

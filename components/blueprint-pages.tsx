@@ -6,7 +6,7 @@ import type { BuildState } from '@/lib/build-state'
 // document structure they'll receive after checkout.
 export default function BlueprintPages({ sizing, state }: { sizing: SystemSizing; state: BuildState }) {
   const rows = [
-    [`Main feed`, `${sizing.mainCable.size}mm² · ${sizing.mainFuseA}A MEGA`],
+    [`Main feed`, `${sizing.mainCable.size}mm² · ${sizing.mainFuseA}A ${sizing.mainFuseType}`],
     ...(sizing.inverterSupply
       ? [[`Inverter ${sizing.inverterW}W`, `${sizing.inverterSupply.cable.size}mm² · ${sizing.inverterSupply.fuseA}A`]]
       : []),

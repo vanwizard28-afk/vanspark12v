@@ -1,6 +1,6 @@
 import type { jsPDF } from 'jspdf'
 import type { BuildState } from './build-state'
-import { INVERTER_RUN_M, voltageDropPct, type SystemSizing } from './electrical'
+import { INVERTER_RUN_M, parallelPairSize, voltageDropPct, type SystemSizing } from './electrical'
 import { ECOWORTHY_AFFILIATE_URL } from './retail'
 import { fmtGauge, fmtLen, fmtFuseType, terms } from './units'
 
@@ -188,8 +188,8 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       ['Battery bank', `${s.batteryAh}Ah ${state.chemistry} @ ${state.sysVolts}V · ${state.autonomy} day${state.autonomy > 1 ? 's' : ''} autonomy`],
       ['Solar charging', `${s.solarW}W array · ${s.mpptA}A MPPT · incl. 30% real-world derate`],
       ['Inverter', s.inverterW > 0 ? `${s.inverterW}W pure sine · 20% surge margin` : 'Not required — 12V-only build'],
-      ['Main battery feed', `${fmtGauge(s.mainCable.size, us)} over ${fmtLen(state.distance, us)} one-way (${s.mainCable.dropPct.toFixed(1)}% drop, limit 3%) · ${s.mainFuseA}A ${t.mainFuseType} fuse`],
-      ['DC-DC charging', '30A smart charger, fused at both batteries'],
+      ['Main battery feed', `${fmtGauge(s.mainCable.size, us)} over ${fmtLen(state.distance, us)} one-way (${s.mainCable.dropPct.toFixed(1)}% drop, limit 3%) · ${s.mainFuseA}A ${fmtFuseType(s.mainFuseType, us)} fuse`],
+      ['DC-DC charging', `~30A smart charger at ${state.sysVolts}V bank voltage (~${30 * state.sysVolts}W — actual yield varies by charger model), fused at both batteries`],
       ['Shore power', us ? '20A charger · 30A NEMA / GFCI-protected shore power' : '20A mains charger · RCD-protected hookup'],
     ],
     headStyles: HEAD,
@@ -222,7 +222,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       ['Isolator + busbars', 'cut-off + pos/neg pair', '1 set'],
       ['Fuse block', `${s.branches.length} circuits + spares`, `${Math.max(6, s.branches.length + 2)}-way`],
       ...bomCableRows,
-      [`${t.mainFuseType} fuse + holder`, t.fuseWithin, `1× ${s.mainFuseA}A`],
+      [`${fmtFuseType(s.mainFuseType, us)} fuse + holder`, t.fuseWithin, `1× ${s.mainFuseA}A`],
       ['Tinned copper lugs', `${fmtGauge(s.mainCable.size, us)} main run`, '4'],
       ...(fuseSummary ? [['Blade fuses', '1.25× circuit load', fuseSummary]] : []),
       ...(s.inverterW > 0 ? [[`AC ${t.consumerUnit}`, `${t.rcd} + ${t.shoreCable}`, '1']] : []),
@@ -247,7 +247,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       fmtLen(state.distance, us),
       `~${fmtLen(Math.ceil(state.distance * 2 * 1.1), us)}`,
       `${s.mainCable.dropPct.toFixed(1)}%`,
-      `${s.mainFuseA}A ${t.mainFuseType}`,
+      `${s.mainFuseA}A ${fmtFuseType(s.mainFuseType, us)}`,
     ],
   ]
   if (s.inverterSupply) {
@@ -260,6 +260,17 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       `${inv.cable.dropPct.toFixed(1)}%`,
       `${inv.fuseA}A ${fmtFuseType(inv.fuseType, us)}`,
     ])
+    if (!inv.cable.pass) {
+      const pair = parallelPairSize(inv.cable, inv.fuseA)
+      cableRows.push([
+        '  ↳ exceeds single-conductor limits',
+        'parallel runs',
+        '—',
+        pair ? `2× ${fmtGauge(pair, us)} per pole, equal length` : 'or use a higher-voltage bank',
+        '—',
+        'verify fuse vs combined ampacity',
+      ])
+    }
   }
   for (const b of s.branches) {
     cableRows.push([
@@ -285,7 +296,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
 
   // 4 — Fuse schedule
   const fuseRows: string[][] = [
-    [`Main feed — ${t.fuseWithin}`, `${t.mainFuseType} + holder`, `${s.mainFuseA}A`, `${fmtGauge(s.mainCable.size, us)} main run`],
+    [`Main feed — ${t.fuseWithin}`, `${fmtFuseType(s.mainFuseType, us)} + holder`, `${s.mainFuseA}A`, `${fmtGauge(s.mainCable.size, us)} main run`],
   ]
   if (s.inverterSupply) {
     fuseRows.push([
@@ -344,8 +355,10 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     {
       phase: 'Stage 3 — Protect & terminate',
       steps: [
-        `Fit the ${s.mainFuseA}A ${t.mainFuseType} fuse ${us ? 'within 7 in' : 'within 300mm'} of the battery positive terminal`,
+        `Fit the ${s.mainFuseA}A ${fmtFuseType(s.mainFuseType, us)} fuse ${us ? 'within 7 in' : 'within 300mm'} of the battery positive terminal`,
         'Fit fuses per the fuse schedule — every cable protected at or below its ampacity',
+        'Bond the negative busbar to the vehicle chassis at a single, unpainted point — never bond negative in multiple places',
+        ...(s.inverterSupply ? ['Earth the inverter chassis to the same single bonding point'] : []),
         'Crimp heavy lugs with a hex/indent tool and seal with adhesive heat-shrink',
         'Connect all negative returns through the SmartShunt — nothing directly to battery negative',
       ],

@@ -81,6 +81,31 @@ export function selectFuse(amps: number, sizes: number[] = BLADE_FUSES, hint = 0
   return sizes.find((s) => s >= needed) ?? sizes[sizes.length - 1]
 }
 
+// The fuse exists to protect the conductor, so its rating must not exceed
+// the cable's ampacity (BS EN 1648 / ABYC E-11). If the fuse ladder
+// overshoots the chosen cable, bump the cable until it covers the fuse.
+// If no standard size can, fail the pick rather than return an unsafe pairing.
+function coverFuse(pick: CablePick, amps: number, oneWayM: number, fuseA: number, volts: number): CablePick {
+  if (!pick.pass || (CABLE_AMPACITY[pick.size] ?? 0) >= fuseA) return pick
+  for (let i = CABLE_SIZES.indexOf(pick.size as (typeof CABLE_SIZES)[number]); i < CABLE_SIZES.length; i++) {
+    const size = CABLE_SIZES[i]
+    if ((CABLE_AMPACITY[size] ?? 0) >= fuseA) {
+      return { size, dropPct: voltageDropPct(amps, oneWayM, size, volts), pass: true }
+    }
+  }
+  return { ...pick, pass: false }
+}
+
+// Smallest conductor where two equal parallel runs cover the fuse AND match
+// the failing single-cable's cross-section (same drop). For over-table loads
+// only — equal lengths and terminations are assumed.
+export function parallelPairSize(cable: CablePick, fuseA: number): number | null {
+  for (const s of CABLE_SIZES) {
+    if (2 * s >= cable.size && 2 * (CABLE_AMPACITY[s] ?? 0) >= fuseA) return s
+  }
+  return null
+}
+
 // Inverters sit on their own dedicated feed straight off the battery —
 // kept deliberately short because 12V inverter currents are huge.
 export const INVERTER_RUN_M = 1.5 // one-way metres, battery to inverter
@@ -93,12 +118,15 @@ export type InverterSupply = {
   heavyDuty: boolean  // over 1000W — extra safety callout warranted
 }
 
-export function sizeInverterSupply(inverterW: number, volts = SYSTEM_VOLTAGE): InverterSupply | null {
+export function sizeInverterSupply(inverterW: number, volts = SYSTEM_VOLTAGE, chemistry: 'LiFePO4' | 'AGM' = 'LiFePO4'): InverterSupply | null {
   if (inverterW <= 0) return null
   const amps = inverterW / volts
-  const cable = selectCable(amps, INVERTER_RUN_M, 0, volts)
   const fuseA = selectFuse(amps, MEGA_FUSES)
-  return { amps, cable, fuseA, fuseType: fuseA > 200 ? 'ANL / Class T' : 'MEGA / MIDI', heavyDuty: inverterW > 1000 }
+  const cable = coverFuse(selectCable(amps, INVERTER_RUN_M, 0, volts), amps, INVERTER_RUN_M, fuseA, volts)
+  // LiFePO4 banks can deliver very high short-circuit currents — Class T
+  // (high interrupt rating) is recommended regardless of fuse size.
+  const fuseType = chemistry === 'LiFePO4' ? 'Class T' : fuseA > 200 ? 'ANL / Class T' : 'MEGA / MIDI'
+  return { amps, cable, fuseA, fuseType, heavyDuty: inverterW > 1000 }
 }
 
 export type SizingInput = {
@@ -131,6 +159,7 @@ export type SystemSizing = {
   heavyLoad: boolean
   mainCable: CablePick
   mainFuseA: number
+  mainFuseType: string
   branches: BranchSpec[]
   cableMetres: Record<number, number> // gauge -> total metres incl. main run
   bladeFuseCount: Record<number, number>
@@ -153,8 +182,11 @@ export function sizeSystem(input: SizingInput): SystemSizing {
   const inverterW = acPeakW > 0 ? Math.ceil((acPeakW * 1.2) / 50) * 50 : 0
   const heavyLoad = live.some((a) => a.ac && a.watts >= 1500)
 
-  const mainCable = selectCable(current, distance, 6, sysVolts)
   const mainFuseA = selectFuse(current, MEGA_FUSES)
+  const mainCable = coverFuse(selectCable(current, distance, 6, sysVolts), current, distance, mainFuseA, sysVolts)
+  // Same lithium rule as the inverter feed — high interrupt rating on the
+  // main battery fuse for LiFePO4 banks.
+  const mainFuseType = chemistry === 'LiFePO4' ? 'Class T' : 'MEGA / MIDI'
 
   // Branch circuits stay at 12V — on a 24/48V bank they run via a DC-DC
   // converter, so their amp loads and wire sizes are unchanged.
@@ -175,5 +207,5 @@ export function sizeSystem(input: SizingInput): SystemSizing {
   const bladeFuseCount: Record<number, number> = {}
   for (const b of branches) bladeFuseCount[b.fuseA] = (bladeFuseCount[b.fuseA] ?? 0) + 1
 
-  return { dailyWh, dailyAh, batteryAh, solarW, mpptA, inverterW, inverterSupply: sizeInverterSupply(inverterW, sysVolts), heavyLoad, mainCable, mainFuseA, branches, cableMetres, bladeFuseCount }
+  return { dailyWh, dailyAh, batteryAh, solarW, mpptA, inverterW, inverterSupply: sizeInverterSupply(inverterW, sysVolts, chemistry), heavyLoad, mainCable, mainFuseA, mainFuseType, branches, cableMetres, bladeFuseCount }
 }

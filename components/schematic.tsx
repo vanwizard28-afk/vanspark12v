@@ -1,6 +1,6 @@
 import { MEGA_FUSES, selectCable, selectFuse, type SystemSizing } from '@/lib/electrical'
 import type { BuildState } from '@/lib/build-state'
-import { fmtGauge, fmtLen, terms } from '@/lib/units'
+import { fmtFuseType, fmtGauge, fmtLen, terms } from '@/lib/units'
 
 const AMBER = '#fbbf24'
 const AMBER_DIM = '#b45309'
@@ -106,7 +106,7 @@ export default function Schematic({ sizing, state, onPick }: { sizing: SystemSiz
       {/* ── Battery bank ───────────────────────────────── */}
       <Node x={600} y={battY} w={180} h={80} title={`${state.chemistry} bank`} sub={`${sizing.batteryAh}Ah @ ${state.sysVolts}V · ${sizing.dailyAh.toFixed(0)}Ah/day`} tone="amber" guide="battery" onPick={onPick} />
       <Wire points={`${POS_X},${battPosY} 600,${battPosY}`} />
-      <InlineDevice x={495} y={battPosY} w={66} label={`${sizing.mainFuseA}A ${t.mainFuseType}`} guide="megafuse" onPick={onPick} />
+      <InlineDevice x={495} y={battPosY} w={66} label={`${sizing.mainFuseA}A ${fmtFuseType(sizing.mainFuseType, us)}`} guide="megafuse" onPick={onPick} />
       <InlineDevice x={556} y={battPosY} w={40} label="ISO" />
       <WireLabel x={530} y={battPosY - 18}>{`${fmtGauge(sizing.mainCable.size, us)} × ${fmtLen(state.distance, us)}`}</WireLabel>
       <Wire points={`${NEG_X},${battNegY} 600,${battNegY}`} color={SLATE} dashed />
