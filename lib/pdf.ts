@@ -185,7 +185,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     head: [['Component', 'Specification']],
     body: [
       ['Daily energy demand', `${s.dailyWh.toFixed(0)} Wh · ${s.dailyAh.toFixed(1)} Ah`],
-      ['Battery bank', `${s.batteryAh}Ah ${state.chemistry} · ${state.autonomy} day${state.autonomy > 1 ? 's' : ''} autonomy`],
+      ['Battery bank', `${s.batteryAh}Ah ${state.chemistry} @ ${state.sysVolts}V · ${state.autonomy} day${state.autonomy > 1 ? 's' : ''} autonomy`],
       ['Solar charging', `${s.solarW}W array · ${s.mpptA}A MPPT · incl. 30% real-world derate`],
       ['Inverter', s.inverterW > 0 ? `${s.inverterW}W pure sine · 20% surge margin` : 'Not required — 12V-only build'],
       ['Main battery feed', `${fmtGauge(s.mainCable.size, us)} over ${fmtLen(state.distance, us)} one-way (${s.mainCable.dropPct.toFixed(1)}% drop, limit 3%) · ${s.mainFuseA}A ${t.mainFuseType} fuse`],
@@ -215,7 +215,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       [t.houseBatteryTitle, `${state.chemistry} · ${s.batteryAh}Ah min bank`, `${Math.max(1, Math.ceil(s.batteryAh / 100))}× 100Ah`],
       ['Solar panels', 'rigid mono · MC4', `${Math.max(1, Math.ceil(s.solarW / 200))}× 200W`],
       ['MPPT controller', 'SmartSolar class', `1× ${s.mpptA}A`],
-      ...(s.inverterW > 0 ? [['Pure sine inverter', '12V continuous', `1× ${s.inverterW}W`]] : []),
+      ...(s.inverterW > 0 ? [['Pure sine inverter', `${state.sysVolts}V continuous`, `1× ${s.inverterW}W`]] : []),
       ['DC-DC charger', 'ignition sense', '1× 30A'],
       ['Mains charger', 'shore top-up', '1× 20A'],
       ['Battery monitor', 'SmartShunt in negative', '1'],

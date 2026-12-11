@@ -66,8 +66,8 @@ export default function Schematic({ sizing, state, onPick }: { sizing: SystemSiz
   const BUS_TOP = 70
   const BUS_BOTTOM = 545
 
-  const inverterAmps = sizing.inverterW / 12
-  const invCable = sizing.inverterW > 0 ? selectCable(inverterAmps, 1.5).size : 0
+  const inverterAmps = sizing.inverterW / state.sysVolts
+  const invCable = sizing.inverterW > 0 ? selectCable(inverterAmps, 1.5, 0, state.sysVolts).size : 0
   const invFuse = sizing.inverterW > 0 ? selectFuse(inverterAmps, MEGA_FUSES) : 0
 
   const branches = sizing.branches.slice(0, 7)
@@ -104,7 +104,7 @@ export default function Schematic({ sizing, state, onPick }: { sizing: SystemSiz
       <WireLabel x={410} y={346}>charger out</WireLabel>
 
       {/* ── Battery bank ───────────────────────────────── */}
-      <Node x={600} y={battY} w={180} h={80} title={`${state.chemistry} bank`} sub={`${sizing.batteryAh}Ah usable · ${sizing.dailyAh.toFixed(0)}Ah/day`} tone="amber" guide="battery" onPick={onPick} />
+      <Node x={600} y={battY} w={180} h={80} title={`${state.chemistry} bank`} sub={`${sizing.batteryAh}Ah @ ${state.sysVolts}V · ${sizing.dailyAh.toFixed(0)}Ah/day`} tone="amber" guide="battery" onPick={onPick} />
       <Wire points={`${POS_X},${battPosY} 600,${battPosY}`} />
       <InlineDevice x={495} y={battPosY} w={66} label={`${sizing.mainFuseA}A ${t.mainFuseType}`} guide="megafuse" onPick={onPick} />
       <InlineDevice x={556} y={battPosY} w={40} label="ISO" />

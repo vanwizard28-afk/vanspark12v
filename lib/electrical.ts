@@ -32,16 +32,22 @@ export type Appliance = {
 
 export const PRESET_APPLIANCES: Appliance[] = [
   { id: 'fridge', name: '12V Compressor Fridge', icon: 'thermometer', watts: 45, hours: 8, active: true, fuseHint: 10, minWire: 2.5 },
-  { id: 'heater', name: 'Diesel Heater', icon: 'wind', watts: 35, hours: 4, active: true, fuseHint: 15, minWire: 2.5 },
+  { id: 'heater', name: 'Diesel / Gas Heater', icon: 'wind', watts: 35, hours: 4, active: true, fuseHint: 15, minWire: 2.5 },
   { id: 'lights', name: 'LED Lighting', icon: 'lightbulb', watts: 12, hours: 5, active: true, fuseHint: 5, minWire: 1.5 },
-  { id: 'usb', name: 'USB Device Charging', icon: 'usb', watts: 18, hours: 3, active: true, fuseHint: 10, minWire: 2.5 },
-  { id: 'fan', name: 'Roof Vent Fan', icon: 'fan', watts: 24, hours: 6, active: false, fuseHint: 5, minWire: 1.5 },
-  { id: 'starlink', name: 'Starlink / Router', icon: 'satellite', watts: 50, hours: 4, active: false, fuseHint: 10, minWire: 2.5 },
+  { id: 'usb', name: 'USB-C Charging Hub', icon: 'usb', watts: 18, hours: 3, active: true, fuseHint: 10, minWire: 2.5 },
+  { id: 'fan', name: 'Roof Extractor Fan (Maxxair)', icon: 'fan', watts: 24, hours: 6, active: false, fuseHint: 5, minWire: 1.5 },
+  { id: 'starlink', name: 'Starlink (Mini / Standard)', icon: 'satellite', watts: 50, hours: 4, active: false, fuseHint: 10, minWire: 2.5 },
   { id: 'laptop', name: 'Laptop Charging', icon: 'laptop', watts: 60, hours: 3, active: false, fuseHint: 10, minWire: 2.5 },
   { id: 'pump', name: 'Water Pump', icon: 'waves', watts: 60, hours: 0.5, active: false, fuseHint: 10, minWire: 1.5 },
   { id: 'invstandby', name: 'Inverter Standby', icon: 'zap', watts: 8, hours: 24, active: false, noBranch: true },
   { id: 'induction', name: 'Induction Hob', icon: 'zap', watts: 1800, hours: 0.5, active: false, ac: true, noBranch: true },
   { id: 'kettle', name: '2000W Kettle', icon: 'zap', watts: 2000, hours: 0.3, active: false, ac: true, noBranch: true },
+  { id: 'router', name: '4G / 5G Router', icon: 'radio', watts: 8, hours: 12, active: false, fuseHint: 5, minWire: 1.5 },
+  { id: 'airfryer', name: 'Air Fryer', icon: 'fan', watts: 1500, hours: 0.4, active: false, ac: true, noBranch: true },
+  { id: 'coffee', name: 'Coffee Machine', icon: 'zap', watts: 1200, hours: 0.2, active: false, ac: true, noBranch: true },
+  { id: 'hairdryer', name: 'Hairdryer', icon: 'wind', watts: 1800, hours: 0.15, active: false, ac: true, noBranch: true },
+  { id: 'ebike', name: 'E-Bike Charger', icon: 'zap', watts: 300, hours: 3, active: false, ac: true, noBranch: true },
+  { id: 'sockets', name: '230V Mains Sockets', icon: 'usb', watts: 120, hours: 3, active: false, ac: true, noBranch: true },
 ]
 
 // Voltage drop across the full circuit: current travels out on the
@@ -59,15 +65,15 @@ export type CablePick = { size: number; dropPct: number; pass: boolean }
 
 // Smallest standard cable that satisfies BOTH the 3% voltage-drop limit
 // and the ampacity floor for the load.
-export function selectCable(amps: number, oneWayM: number, minArea = 0): CablePick {
-  const required = requiredAreaMm2(amps, oneWayM)
+export function selectCable(amps: number, oneWayM: number, minArea = 0, volts = SYSTEM_VOLTAGE): CablePick {
+  const required = requiredAreaMm2(amps, oneWayM, MAX_DROP_PCT, volts)
   for (const size of CABLE_SIZES) {
     if (size >= required && size >= minArea && (CABLE_AMPACITY[size] ?? 0) >= amps) {
-      return { size, dropPct: voltageDropPct(amps, oneWayM, size), pass: true }
+      return { size, dropPct: voltageDropPct(amps, oneWayM, size, volts), pass: true }
     }
   }
   const size = CABLE_SIZES[CABLE_SIZES.length - 1]
-  return { size, dropPct: voltageDropPct(amps, oneWayM, size), pass: false }
+  return { size, dropPct: voltageDropPct(amps, oneWayM, size, volts), pass: false }
 }
 
 export function selectFuse(amps: number, sizes: number[] = BLADE_FUSES, hint = 0) {
@@ -87,10 +93,10 @@ export type InverterSupply = {
   heavyDuty: boolean  // over 1000W — extra safety callout warranted
 }
 
-export function sizeInverterSupply(inverterW: number): InverterSupply | null {
+export function sizeInverterSupply(inverterW: number, volts = SYSTEM_VOLTAGE): InverterSupply | null {
   if (inverterW <= 0) return null
-  const amps = inverterW / SYSTEM_VOLTAGE
-  const cable = selectCable(amps, INVERTER_RUN_M)
+  const amps = inverterW / volts
+  const cable = selectCable(amps, INVERTER_RUN_M, 0, volts)
   const fuseA = selectFuse(amps, MEGA_FUSES)
   return { amps, cable, fuseA, fuseType: fuseA > 200 ? 'ANL / Class T' : 'MEGA / MIDI', heavyDuty: inverterW > 1000 }
 }
@@ -103,6 +109,7 @@ export type SizingInput = {
   distance: number   // one-way metres, battery to main consumer
   current: number    // continuous amps on the main run
   branchRun: number  // assumed one-way metres per branch circuit
+  sysVolts?: number  // bank voltage: 12 | 24 | 48 (default 12)
 }
 
 export type BranchSpec = {
@@ -131,23 +138,26 @@ export type SystemSizing = {
 
 export function sizeSystem(input: SizingInput): SystemSizing {
   const { appliances, autonomy, chemistry, sunHours, distance, current, branchRun } = input
+  const sysVolts = input.sysVolts ?? SYSTEM_VOLTAGE
   const live = appliances.filter((a) => a.active)
 
   const dailyWh = live.reduce((s, a) => s + a.watts * a.hours, 0)
-  const dailyAh = dailyWh / SYSTEM_VOLTAGE
+  const dailyAh = dailyWh / sysVolts
   const usableDod = chemistry === 'LiFePO4' ? 0.8 : 0.5
   const batteryAh = Math.ceil((dailyAh * autonomy) / usableDod / 10) * 10
 
   const solarW = Math.ceil(((dailyWh / sunHours) * SOLAR_DERATE) / 10) * 10
-  const mpptA = MPPT_RATINGS.find((r) => r >= (solarW / SYSTEM_VOLTAGE) * 1.25) ?? MPPT_RATINGS[MPPT_RATINGS.length - 1]
+  const mpptA = MPPT_RATINGS.find((r) => r >= (solarW / sysVolts) * 1.25) ?? MPPT_RATINGS[MPPT_RATINGS.length - 1]
 
   const acPeakW = live.filter((a) => a.ac).reduce((s, a) => s + a.watts, 0)
   const inverterW = acPeakW > 0 ? Math.ceil((acPeakW * 1.2) / 50) * 50 : 0
   const heavyLoad = live.some((a) => a.ac && a.watts >= 1500)
 
-  const mainCable = selectCable(current, distance, 6)
+  const mainCable = selectCable(current, distance, 6, sysVolts)
   const mainFuseA = selectFuse(current, MEGA_FUSES)
 
+  // Branch circuits stay at 12V — on a 24/48V bank they run via a DC-DC
+  // converter, so their amp loads and wire sizes are unchanged.
   const branches: BranchSpec[] = live
     .filter((a) => !a.noBranch)
     .map((a) => {
@@ -165,5 +175,5 @@ export function sizeSystem(input: SizingInput): SystemSizing {
   const bladeFuseCount: Record<number, number> = {}
   for (const b of branches) bladeFuseCount[b.fuseA] = (bladeFuseCount[b.fuseA] ?? 0) + 1
 
-  return { dailyWh, dailyAh, batteryAh, solarW, mpptA, inverterW, inverterSupply: sizeInverterSupply(inverterW), heavyLoad, mainCable, mainFuseA, branches, cableMetres, bladeFuseCount }
+  return { dailyWh, dailyAh, batteryAh, solarW, mpptA, inverterW, inverterSupply: sizeInverterSupply(inverterW, sysVolts), heavyLoad, mainCable, mainFuseA, branches, cableMetres, bladeFuseCount }
 }

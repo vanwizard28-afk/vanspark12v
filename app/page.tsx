@@ -4,11 +4,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   BatteryCharging,
+  Bike,
   Check,
   ChevronDown,
   CircleHelp,
   CircuitBoard,
   ClipboardList,
+  Coffee,
+  CookingPot,
   ExternalLink,
   Fan,
   Gauge,
@@ -20,15 +23,20 @@ import {
   Link2,
   Lock,
   Menu,
+  PlugZap,
   Plus,
   Radio,
   RotateCcw,
   Satellite,
+  SatelliteDish,
   ShieldCheck,
   ShoppingCart,
+  Star,
   Sun,
   Thermometer,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   Usb,
   Waves,
   Wind,
@@ -42,6 +50,7 @@ import {
   sizeSystem,
   INVERTER_RUN_M,
   SOLAR_DERATE,
+  COPPER_RESISTIVITY,
   type Appliance,
 } from '@/lib/electrical'
 import {
@@ -222,6 +231,11 @@ export default function Page() {
   const [newAc, setNewAc] = useState(false)
   const [tier, setTier] = useState<'premium' | 'mid' | 'budget'>('premium')
   const [guideId, setGuideId] = useState<string | null>(null)
+  const [savedAt, setSavedAt] = useState<string | null>(null)
+  const [codeOpen, setCodeOpen] = useState(false)
+  const [codeInput, setCodeInput] = useState('')
+  const [codeError, setCodeError] = useState('')
+  const [codeCopied, setCodeCopied] = useState(false)
 
   // Restore the build from a shared URL (?build=...) or localStorage once on mount.
   useEffect(() => {
@@ -339,6 +353,7 @@ export default function Page() {
       window.history.replaceState(null, '', `${window.location.pathname}?${URL_PARAM}=${encoded}`)
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+        setSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
       } catch {
         // storage full/blocked — URL still carries the build
       }
@@ -349,6 +364,12 @@ export default function Page() {
   const totals = useMemo(() => sizeSystem(state), [state])
   const us = state.units === 'us'
   const t = terms(us)
+  // Live daily energy balance: solar yield at the selected season + the
+  // DC-DC alternator contribution at the chosen driving hours.
+  const dcDcWh = Math.round(30 * state.sysVolts * state.driveHours)
+  const solarYieldDay = Math.round((totals.solarW / SOLAR_DERATE) * state.sunHours)
+  const netWh = solarYieldDay + dcDcWh - Math.round(totals.dailyWh)
+  const acPeakW = state.appliances.filter((a) => a.active && a.ac).reduce((s, a) => s + a.watts, 0)
 
   const circuitResult = useMemo(() => {
     const profile = CIRCUIT_PROFILES[state.circuit] ?? CIRCUIT_PROFILES['Water Pump']
@@ -453,6 +474,23 @@ export default function Page() {
     }
   }
 
+  // Accepts either the raw code or a full pasted link — anything after
+  // ?build= is the payload. Invalid codes get a friendly inline error.
+  const loadBuildCode = () => {
+    const raw = codeInput.trim()
+    const code = raw.includes(`${URL_PARAM}=`) ? raw.split(`${URL_PARAM}=`)[1].split('&')[0] : raw
+    const decoded = decodeState(decodeURIComponent(code))
+    if (!decoded) {
+      setCodeError('That code doesn’t look right — check it and try again.')
+      return
+    }
+    setState(decoded)
+    trackEvent('build_code_loaded')
+    setCodeOpen(false)
+    setCodeInput('')
+    setCodeError('')
+  }
+
   const mainCableMetres = Math.ceil(state.distance * 2 * 1.1)
   const branchFuseSummary = Object.entries(totals.bladeFuseCount)
     .sort(([a], [b]) => Number(a) - Number(b))
@@ -471,7 +509,7 @@ export default function Page() {
     { name: 'Winter', sunHours: 1.5 },
   ].map((s) => ({ ...s, coverage: totals.dailyWh > 0 ? (solarYieldWh(s.sunHours) / totals.dailyWh) * 100 : 0 }))
   const winter = energyBalance[2]
-  const usableWh = totals.batteryAh * (state.chemistry === 'LiFePO4' ? 0.8 : 0.5) * 12
+  const usableWh = totals.batteryAh * (state.chemistry === 'LiFePO4' ? 0.8 : 0.5) * state.sysVolts
   const winterDeficit = Math.max(0, totals.dailyWh - solarYieldWh(winter.sunHours))
   const bufferDays = winterDeficit > 0 ? usableWh / winterDeficit : 0
   const energyVerdict =
@@ -609,7 +647,7 @@ export default function Page() {
   // sane default, so a build with no active loads is "still configuring".
   const specReady = totals.dailyWh > 0
   const stickySummary = specReady
-    ? `${totals.batteryAh}Ah ${state.chemistry} · ${totals.solarW}W solar${totals.inverterW > 0 ? ` · ${totals.inverterW}W inverter` : ''} — schematic, BOM & checklist inside`
+    ? `${totals.batteryAh}Ah ${state.chemistry} @ ${state.sysVolts}V · ${totals.solarW}W solar${totals.inverterW > 0 ? ` · ${totals.inverterW}W inverter` : ''} — schematic, BOM & checklist inside`
     : 'Select at least one appliance to generate your spec'
   const openCheckout = () => {
     document.getElementById('download')?.scrollIntoView({ behavior: 'smooth' })
@@ -744,6 +782,85 @@ export default function Page() {
           </div>
         </section>
 
+        {/* Guided 4-step flow — pills jump straight to each stage, nothing
+            is hidden. The steps only organise what was already on the page. */}
+        <div className="print-protected mb-5 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Build steps</span>
+          {[
+            { n: 1, label: 'Van & seasonality', href: '#step-van' },
+            { n: 2, label: 'Appliances & loads', href: '#estimator' },
+            { n: 3, label: 'Charging sources', href: '#charging' },
+            { n: 4, label: 'Sizing & save PDF', href: '#sizing' },
+          ].map((s) => (
+            <a key={s.n} href={s.href} className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300 transition hover:border-amber-400/40 hover:text-amber-300">
+              {s.n} · {s.label}
+            </a>
+          ))}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {savedAt && (
+              <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-400/90"><Check className="size-3" /> Auto-saved {savedAt}</span>
+            )}
+            <button onClick={() => setCodeOpen(true)} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300 transition hover:border-amber-400/40 hover:text-amber-300">
+              Save / load code
+            </button>
+            <button onClick={() => setState(freshDefaults())} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 transition hover:border-red-400/40 hover:text-red-300" title="Reset to defaults">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <section id="step-van" className="print-protected mb-5 scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">01 / Van &amp; seasonality</p>
+              <h2 className="text-lg font-semibold text-white">Tell us about the van</h2>
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">Bank voltage, how far the cables run, and when you&apos;ll be using it — this shapes every recommendation downstream.</p>
+            </div>
+            <CircuitBoard className="size-5 shrink-0 text-amber-400" />
+          </div>
+          <div className="mt-5 grid gap-5 sm:grid-cols-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">System voltage</p>
+              <div className="mt-2 inline-flex rounded-full border border-white/10 bg-white/[0.04] p-0.5">
+                {([12, 24, 48] as const).map((v) => (
+                  <button
+                    key={v}
+                    onClick={() => update({ sysVolts: v })}
+                    className={`rounded-full px-4 py-1.5 text-[11px] font-bold tracking-wider transition ${state.sysVolts === v ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'}`}
+                    aria-pressed={state.sysVolts === v}
+                  >
+                    {v}V
+                  </button>
+                ))}
+              </div>
+              {state.sysVolts !== 12 && (
+                <p className="mt-2 text-[10px] leading-4 text-slate-500">Branch circuits stay 12V — a {state.sysVolts}V bank feeds them via a DC-DC converter, included in the kit list.</p>
+              )}
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Seasonal use</p>
+              <div className="mt-2 inline-flex rounded-full border border-white/10 bg-white/[0.04] p-0.5">
+                {(['Summer', 'Spring / Autumn', 'Winter'] as const).map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => update({ season: s, sunHours: s === 'Summer' ? 4.8 : s === 'Winter' ? 1.5 : 3.2 })}
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold tracking-wider transition ${state.season === s ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'}`}
+                    aria-pressed={state.season === s}
+                  >
+                    {s === 'Spring / Autumn' ? 'All-season' : s}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[10px] leading-4 text-slate-500">{state.sunHours.toFixed(1)} peak sun hours{us ? '' : ' (UK)'} — {state.season === 'Winter' ? 'winter demand draws harder on the bank.' : 'solar is sized against this yield.'}</p>
+            </div>
+            <label className="text-xs text-slate-400">
+              Battery → distribution run <span className="float-right font-medium text-slate-200">{fmtLen(state.distance, us)}</span>
+              <input className="mt-3 w-full accent-amber-400" type="range" min="1" max="10" value={state.distance} onChange={(e) => update({ distance: Number(e.target.value) })} />
+              <span className="mt-1 block text-[10px] text-slate-500">One-way — set by your van&apos;s length and layout.</span>
+            </label>
+          </div>
+        </section>
+
         <div className="print-notice" role="note">
           <h2 className="text-xl font-bold">Official VanSpark 12V Pro Blueprint</h2>
           <p className="mt-3">Thanks for printing — the on-screen grids are optimised for live use, so they print as a summary only. For the full build-ready documentation, formatted for the workshop and generated from your exact configuration, the £12.99 PDF build pack has everything below.</p>
@@ -776,7 +893,7 @@ export default function Page() {
             </div>
             <div className="flex items-start justify-between border-b border-white/[0.07] px-6 py-5">
               <div>
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">01 / Daily load breakdown</p>
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">02 / Appliances &amp; loads</p>
                 <h2 className="text-lg font-semibold text-white">What are you powering?</h2>
               </div>
               <div className="rounded-lg bg-slate-800/80 p-2 text-slate-400"><Gauge className="size-5" /></div>
@@ -793,8 +910,15 @@ export default function Page() {
                 </button>
               ))}
             </div>
-            <div className="grid gap-2 p-4 sm:grid-cols-2 sm:p-5">
-              {state.appliances.map((item) => {
+            <div className="space-y-5 p-4 sm:p-5">
+              {([
+                { label: '12V off-grid essentials', items: state.appliances.filter((a) => !a.ac) },
+                { label: `${t.acVolts} high-power appliances · via inverter`, items: state.appliances.filter((a) => a.ac) },
+              ]).map((group) => (
+                <div key={group.label}>
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">{group.label}</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+              {group.items.map((item) => {
                 const Icon = ICONS[item.icon] ?? Zap
                 return (
                   <div key={item.id} className="relative">
@@ -847,6 +971,9 @@ export default function Page() {
                   </div>
                 )
               })}
+                  </div>
+                </div>
+              ))}
             </div>
             <div className="border-t border-white/[0.07] p-4 sm:p-5">
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Add a custom load</p>
@@ -918,7 +1045,7 @@ export default function Page() {
             <div className="mt-8 rounded-xl border border-white/[0.08] bg-slate-950/30 p-4">
               <div className="flex items-start gap-3">
                 <Info className="mt-0.5 size-4 shrink-0 text-amber-400" />
-                <p className="text-xs leading-5 text-slate-400">Tap any appliance to include or exclude it from your system sizing. Add your own loads below the grid — watts or amps both work. Estimates use 12V nominal voltage.</p>
+                <p className="text-xs leading-5 text-slate-400">Tap any appliance to include or exclude it from your system sizing. Add your own loads below the grid — watts or amps both work. Estimates use a {state.sysVolts}V bank — branch circuits stay 12V via a DC-DC converter on higher voltages.</p>
               </div>
             </div>
           </div>
@@ -931,7 +1058,7 @@ export default function Page() {
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-red-300">High-draw load detected</p>
                 <h2 className="mt-1 text-base font-semibold text-white">Protect the battery and inverter from nuisance trips</h2>
-                <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-300">Induction hobs and 2000W kettles can demand 167A or more from a 12V bank — a 3000W inverter pulls 250A+. Plan for a <span className="font-semibold text-amber-300">200Ah+ LiFePO4 battery with a BMS rated above the inverter draw</span>, a pure-sine inverter, and <span className="font-semibold text-amber-300">{us ? '1/0–4/0 AWG' : '50–95mm²'} copper cable with Class T or ANL protection in the 250–400A range</span>. At 3000W, keep the battery run under {us ? '5 ft' : '1.5m'} — or consider a 24V architecture.</p>
+                <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-300">Induction hobs and 2000W kettles can demand {Math.round(2000 / state.sysVolts)}A or more from a {state.sysVolts}V bank — a 3000W inverter pulls 250A+. Plan for a <span className="font-semibold text-amber-300">200Ah+ LiFePO4 battery with a BMS rated above the inverter draw</span>, a pure-sine inverter, and <span className="font-semibold text-amber-300">{us ? '1/0–4/0 AWG' : '50–95mm²'} copper cable with Class T or ANL protection in the 250–400A range</span>. At 3000W, keep the battery run under {us ? '5 ft' : '1.5m'} — or consider a 24V architecture.</p>
               </div>
             </div>
           </section>
@@ -940,17 +1067,28 @@ export default function Page() {
         <section id="sizing" className="print-protected mt-14">
           <div className="mb-5 flex items-end justify-between">
             <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">02 / Architecture grid</p>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">04 / System sizing</p>
               <h2 className="text-2xl font-semibold tracking-tight text-white">Your system, sized instantly.</h2>
             </div>
             <span className="hidden items-center gap-1.5 text-xs text-slate-500 sm:flex"><Radio className="size-3.5 text-emerald-400" /> Live model</span>
+          </div>
+          {/* Live daily energy balance — what goes out vs. what solar + DC-DC put back. */}
+          <div className={`mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border p-3.5 ${netWh >= 0 ? 'border-emerald-400/25 bg-emerald-400/[0.05]' : 'border-red-400/30 bg-red-400/[0.06]'}`}>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Daily energy balance</p>
+            <p className="flex items-center gap-1.5 text-[11px] text-slate-300"><Zap className="size-3.5 text-amber-400" /> <span className="font-semibold text-slate-200">{Math.round(totals.dailyWh)} Wh</span> consumed</p>
+            <p className="flex items-center gap-1.5 text-[11px] text-slate-300"><Sun className="size-3.5 text-amber-400" /> <span className="font-semibold text-slate-200">{solarYieldDay} Wh</span> solar</p>
+            <p className="flex items-center gap-1.5 text-[11px] text-slate-300"><Waves className="size-3.5 text-amber-400" /> <span className="font-semibold text-slate-200">{dcDcWh} Wh</span> alternator</p>
+            <p className={`ml-auto flex items-center gap-1.5 text-[11px] font-semibold ${netWh >= 0 ? 'text-emerald-300' : 'text-red-300'}`}>
+              {netWh >= 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
+              {netWh >= 0 ? `+${netWh}` : netWh} Wh {netWh >= 0 ? 'surplus' : 'deficit'}/day
+            </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <MetricCard
               icon={BatteryCharging}
               label={`${state.chemistry} battery bank`}
               value={`${totals.batteryAh} Ah`}
-              note={`${state.autonomy} day${state.autonomy > 1 ? 's' : ''} autonomy · ${state.chemistry === 'LiFePO4' ? '80%' : '50%'} usable DoD`}
+              note={`${state.autonomy} day${state.autonomy > 1 ? 's' : ''} autonomy · ${state.chemistry === 'LiFePO4' ? '80%' : '50%'} usable DoD · ${state.sysVolts}V`}
               accent
             >
               <div className="mt-5 grid gap-3">
@@ -966,6 +1104,10 @@ export default function Page() {
                   <input className="mt-2 w-full accent-amber-400" type="range" min="1" max="3" step="1" value={state.autonomy} onChange={(e) => update({ autonomy: Number(e.target.value) })} />
                 </label>
               </div>
+              <MathNote>
+                <p>{Math.round(totals.dailyWh)} Wh ÷ {state.sysVolts}V bank = {totals.dailyAh.toFixed(1)} Ah/day</p>
+                <p>× {state.autonomy} day{state.autonomy > 1 ? 's' : ''} autonomy ÷ {state.chemistry === 'LiFePO4' ? '80' : '50'}% usable depth-of-discharge → <span className="font-semibold text-slate-300">{totals.batteryAh} Ah @ {state.sysVolts}V</span></p>
+              </MathNote>
             </MetricCard>
             <MetricCard
               icon={Sun}
@@ -974,23 +1116,13 @@ export default function Page() {
               note={`${state.season} · ${state.sunHours.toFixed(1)} peak sun hrs`}
             >
               <div className="mt-5">
-                <label className="mb-2 block text-[11px] text-slate-500">
-                  {us ? 'US seasonal preset' : 'UK seasonal preset'}
-                  <select
-                    value={state.season}
-                    onChange={(e) => {
-                      const season = e.target.value as BuildState['season']
-                      update({ season, sunHours: season === 'Summer' ? 4.8 : season === 'Winter' ? 1.5 : 3.2 })
-                    }}
-                    className="mt-2 w-full rounded-lg border border-white/10 bg-slate-950/60 px-3 py-2 text-xs text-slate-200 outline-none focus:border-amber-400"
-                  >
-                    <option>Summer</option>
-                    <option>Spring / Autumn</option>
-                    <option>Winter</option>
-                  </select>
-                </label>
+                <p className="text-[11px] text-slate-500">Season set in step 1 — <a href="#step-van" className="text-amber-400 transition hover:text-amber-300">change seasonality</a>.</p>
                 <p className="mt-3 text-[10px] leading-4 text-slate-500">Includes a 30% real-world derate: flat mounting, heat, cloud and dirt all cut brochure yield.</p>
               </div>
+              <MathNote>
+                <p>{Math.round(totals.dailyWh)} Wh ÷ {state.sunHours.toFixed(1)}h peak sun × {SOLAR_DERATE} derate → <span className="font-semibold text-slate-300">{totals.solarW} W array</span></p>
+                <p>MPPT controller at 1.25× array current → <span className="font-semibold text-slate-300">{totals.mpptA}A</span></p>
+              </MathNote>
             </MetricCard>
             <MetricCard
               icon={Zap}
@@ -1013,6 +1145,12 @@ export default function Page() {
                   <Check className="size-3.5" /> 12V-only build
                 </div>
               )}
+              {totals.inverterSupply && (
+                <MathNote>
+                  <p>Simultaneous peak = Σ active {t.acVolts} loads = {acPeakW} W</p>
+                  <p>× 1.2 inductive surge margin → <span className="font-semibold text-slate-300">{totals.inverterW} W pure sine</span></p>
+                </MathNote>
+              )}
             </MetricCard>
             <MetricCard
               icon={ShieldCheck}
@@ -1031,6 +1169,10 @@ export default function Page() {
                   Lugs <LockedSpec masked="M•" onUnlock={openCheckout} />
                 </p>
               </div>
+              <MathNote>
+                <p>drop% = 2 × {state.current}A × ρ {COPPER_RESISTIVITY} × {state.distance}m ÷ {totals.mainCable.size}mm² ÷ {state.sysVolts}V × 100</p>
+                <p>Smallest gauge passing ≤3% <em>and</em> the ampacity table → <span className="font-semibold text-slate-300">{fmtGauge(totals.mainCable.size, us)}</span></p>
+              </MathNote>
             </MetricCard>
           </div>
           {specReady && !unlocked && (
@@ -1072,10 +1214,10 @@ export default function Page() {
           )}
         </section>
 
-        <section className="print-protected mt-5 rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
+        <section id="charging" className="print-protected mt-5 scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">03 / Triple-charging pillar</p>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">03 / Charging sources</p>
               <h2 className="text-lg font-semibold text-white">Balance every source of energy</h2>
               <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-500">Build the system around three complementary charging paths: harvest daylight, recover energy while driving, and top up safely when parked.</p>
             </div>
@@ -1090,7 +1232,11 @@ export default function Page() {
             <div className="rounded-xl border border-white/[0.08] bg-slate-950/30 p-4">
               <Radio className="size-5 text-emerald-300" />
               <h3 className="mt-3 text-sm font-semibold text-white">DC-DC alternator</h3>
-              <p className="mt-1 text-xs leading-5 text-slate-500">Victron Orion-Tr Smart, fused at both batteries for smart alternator vehicles.</p>
+              <p className="mt-1 text-xs leading-5 text-slate-500">Victron Orion-Tr Smart 30A, fused at both batteries for smart alternator vehicles.</p>
+              <label className="mt-3 block border-t border-white/[0.06] pt-3 text-[10px] text-slate-500">
+                Daily driving <span className="float-right font-semibold text-emerald-300">{state.driveHours === 0 ? 'None' : `${state.driveHours}h`} · {dcDcWh} Wh</span>
+                <input className="mt-2 w-full accent-emerald-400" type="range" min="0" max="8" step="0.5" value={state.driveHours} onChange={(e) => update({ driveHours: Number(e.target.value) })} />
+              </label>
             </div>
             <div className="rounded-xl border border-white/[0.08] bg-slate-950/30 p-4">
               <Zap className="size-5 text-slate-300" />
@@ -1122,7 +1268,7 @@ export default function Page() {
               ))}
             </div>
             <p className="mt-4 text-[11px] leading-4 text-slate-400">{energyVerdict}</p>
-            <p className="mt-1.5 text-[10px] text-slate-600">Assumes real-world derated yield. As a rule of thumb, 1 hour of driving adds ~360Wh via the 30A DC-DC, and shore hookup refills the bank overnight.</p>
+            <p className="mt-1.5 text-[10px] text-slate-600">Assumes real-world derated yield{state.driveHours > 0 ? `, plus ~${dcDcWh} Wh/day from the 30A DC-DC over ${state.driveHours}h of driving` : ''}. Shore hookup refills the bank overnight.</p>
           </div>
         </section>
 
@@ -1147,7 +1293,7 @@ export default function Page() {
           <div className="rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
             <div className="flex items-start justify-between">
               <div>
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">04 / Cable check</p>
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">05 / Cable check</p>
                 <h2 className="text-lg font-semibold text-white">Voltage drop calculator</h2>
               </div>
               <ShieldCheck className="size-5 text-emerald-400" />
@@ -1193,7 +1339,7 @@ export default function Page() {
           <div className="rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
             <div className="flex items-start justify-between">
               <div>
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">05 / Quick reference</p>
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">06 / Quick reference</p>
                 <h2 className="text-lg font-semibold text-white">Cable sizing at a glance</h2>
               </div>
               <Zap className="size-5 text-amber-400" />
@@ -1226,7 +1372,7 @@ export default function Page() {
           <div className="rounded-2xl border border-amber-400/20 bg-gradient-to-br from-amber-400/[0.1] to-[#111822] p-6">
             <div className="flex items-start justify-between">
               <div>
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">06 / Circuit guide</p>
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">07 / Circuit guide</p>
                 <h2 className="text-lg font-semibold text-white">Individual circuit sizing</h2>
               </div>
               <ShieldCheck className="size-5 text-emerald-400" />
@@ -1264,7 +1410,7 @@ export default function Page() {
         <section id="schematic" className="print-protected mt-14 rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">07 / Wiring schematic</p>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">08 / Wiring schematic</p>
               <h2 className="text-lg font-semibold text-white">Your system, drawn live</h2>
               <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-500">Single-line diagram generated from your configuration — cable sizes, fuse ratings and branch circuits update as you change the load list.</p>
             </div>
@@ -1291,7 +1437,7 @@ export default function Page() {
         <section id="bom" className="print-protected mt-14 rounded-2xl border border-white/[0.08] bg-[#111822] p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">08 / Live bill of materials</p>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">09 / Live bill of materials</p>
               <h2 className="text-lg font-semibold text-white">Everything you need to buy</h2>
               <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-500">Quantities update with your load list. Branch circuits assume a typical one-way run of {state.branchRun}m — adjust it below to match your van.</p>
             </div>
@@ -1417,7 +1563,7 @@ export default function Page() {
         <section className="print-protected mt-5 rounded-2xl border border-amber-400/20 bg-gradient-to-br from-[#211b11] to-[#111822] p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">09 / {t.acVolts} AC mains sizing</p>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">10 / {t.acVolts} AC mains sizing</p>
               <h2 className="text-lg font-semibold text-white">Inverter output to 3-pin sockets</h2>
             </div>
             <ShieldCheck className="size-5 shrink-0 text-emerald-400" />
@@ -1434,7 +1580,7 @@ export default function Page() {
           <div className="flex items-start gap-3">
             <Radio className="mt-0.5 size-5 shrink-0 text-amber-400" />
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">10 / Smart alternator advisor</p>
+              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">11 / Smart alternator advisor</p>
               <h2 className="mt-1 text-lg font-semibold text-white">Euro 6 and BlueMotion charging</h2>
               <p className="mt-2 max-w-4xl text-xs leading-5 text-slate-400">Modern Euro 6 / BlueMotion vehicles use smart alternators that reduce output once the starter battery is charged. A conventional split-charge relay may undercharge the {t.houseBattery} bank; use a smart DC-DC charger such as <span className="font-semibold text-slate-200">Victron Orion-Tr Smart or Renogy</span> with ignition/D+ sensing, correctly fused at both batteries.</p>
             </div>
@@ -1444,7 +1590,7 @@ export default function Page() {
         <section className="print-protected mt-5 rounded-2xl border border-amber-400/20 bg-gradient-to-br from-[#211b11] to-[#111822] p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">11 / Fuse & protection schedule</p>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">12 / Fuse & protection schedule</p>
               <h2 className="text-lg font-semibold text-white">Protect every cable and connection</h2>
             </div>
             <ShieldCheck className="size-5 shrink-0 text-emerald-400" />
@@ -1574,7 +1720,7 @@ export default function Page() {
                 <p className="text-[9px] font-bold uppercase tracking-[.2em] text-slate-400">VanSpark 12V Pro — Build Blueprint</p>
                 <p className="mt-1 text-xs font-bold">System schedule · {state.season}</p>
                 <div className="mt-2 space-y-1 font-mono text-[10px] leading-4 text-slate-600">
-                  <p>Battery bank ....... {totals.batteryAh}Ah {state.chemistry}</p>
+                  <p>Battery bank ....... {totals.batteryAh}Ah {state.chemistry} @ {state.sysVolts}V</p>
                   <p>Solar array ........ {totals.solarW}W → {totals.mpptA}A MPPT</p>
                   {totals.inverterW > 0 && <p>Inverter ............ {totals.inverterW}W pure sine</p>}
                   <p>Main cable ......... {fmtGauge(totals.mainCable.size, us)} · {totals.mainFuseA}A {t.mainFuseType} fuse</p>
@@ -1629,10 +1775,63 @@ export default function Page() {
           </div>
         )}
 
+        {/* Build-code modal — copy a compact state string to save/share, or
+            paste one back in to resume. Same codec that powers ?build= links. */}
+        {codeOpen && (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-5 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="buildcode-title" onClick={() => setCodeOpen(false)}>
+            <div className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111822] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">Save &amp; resume</p>
+                  <h2 id="buildcode-title" className="mt-1 text-lg font-semibold text-white">Your build code</h2>
+                </div>
+                <button onClick={() => setCodeOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="Close"><X /></button>
+              </div>
+              <p className="mt-2 text-xs leading-5 text-slate-500">This code holds your exact configuration — appliances, hours, {state.sysVolts}V bank, {state.season.toLowerCase()} season. Bookmark it, paste it into a notes app, or send it to a friend.</p>
+              <div className="mt-4 flex gap-2">
+                <input
+                  readOnly
+                  value={encodeState(state)}
+                  onFocus={(e) => e.target.select()}
+                  aria-label="Your build code"
+                  className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-950/60 px-3 py-2 font-mono text-[11px] text-slate-300 outline-none"
+                />
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(encodeState(state))
+                      setCodeCopied(true)
+                      setTimeout(() => setCodeCopied(false), 2000)
+                    } catch { /* clipboard unavailable */ }
+                  }}
+                  className="shrink-0 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
+                >
+                  {codeCopied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+              <div className="mt-5 border-t border-white/[0.07] pt-4">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500" htmlFor="load-code">Load a build code</label>
+                <textarea
+                  id="load-code"
+                  rows={2}
+                  value={codeInput}
+                  onChange={(e) => { setCodeInput(e.target.value); setCodeError('') }}
+                  placeholder="Paste a build code or a full vanspark link…"
+                  className="mt-2 w-full rounded-lg border border-white/10 bg-slate-950/60 px-3 py-2 font-mono text-[11px] text-slate-300 outline-none placeholder:text-slate-600 focus:border-amber-400"
+                />
+                {codeError && <p className="mt-1.5 text-[11px] text-red-300">{codeError}</p>}
+                <button onClick={loadBuildCode} disabled={!codeInput.trim()} className="mt-2 w-full rounded-lg border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-400/20 disabled:cursor-not-allowed disabled:opacity-40">
+                  Load this build
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <section id="hardware" className="print-protected mt-14">
           <div className="mb-5 flex items-end justify-between">
             <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">12 / Tested hardware</p>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">13 / Tested hardware</p>
               <h2 className="text-2xl font-semibold tracking-tight text-white">A reliable parts shortlist.</h2>
             </div>
             <span className="hidden text-xs text-slate-500 sm:block">Curated for 12V builds · affiliate links</span>
@@ -1685,7 +1884,7 @@ export default function Page() {
 
         <section className="print-protected mt-14">
           <div className="mb-5">
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">13 / Common questions</p>
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">14 / Common questions</p>
             <h2 className="text-2xl font-semibold tracking-tight text-white">Campervan electrics, answered.</h2>
           </div>
           <div className="grid gap-3">
@@ -1819,6 +2018,19 @@ function LockedSpec({ masked, onUnlock }: { masked: string; onUnlock: () => void
     >
       <Lock className="size-2.5" /> {masked}
     </button>
+  )
+}
+
+// Collapsible plain-English workings under the free sizing cards — the
+// formula with the visitor's own numbers substituted in.
+function MathNote({ children }: { children: ReactNode }) {
+  return (
+    <details className="group mt-3 rounded-lg border border-white/[0.07] bg-slate-950/40 px-3 py-2 text-[10px] leading-4 text-slate-500">
+      <summary className="cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider text-amber-400/80 transition hover:text-amber-300">
+        Show the math
+      </summary>
+      <div className="mt-2 space-y-1 border-t border-white/[0.06] pt-2">{children}</div>
+    </details>
   )
 }
 

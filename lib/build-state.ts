@@ -14,6 +14,8 @@ export type BuildState = {
   circuit: string
   circuitDistance: number
   units: Units
+  sysVolts: 12 | 24 | 48
+  driveHours: number
 }
 
 export const DEFAULT_STATE: BuildState = {
@@ -29,6 +31,8 @@ export const DEFAULT_STATE: BuildState = {
   circuit: 'Water Pump',
   circuitDistance: 4,
   units: 'uk',
+  sysVolts: 12,
+  driveHours: 1,
 }
 
 export const STORAGE_KEY = 'vanspark-build-v1'
@@ -41,6 +45,7 @@ const SEASONS = ['Summer', 'Spring / Autumn', 'Winter'] as const
 const CHEMISTRIES = ['LiFePO4', 'AGM'] as const
 const CIRCUITS = ['Water Pump', 'LED Lighting Circuit', '12V Sockets / USB'] as const
 const UNITS = ['uk', 'us'] as const
+const SYS_VOLTS = [12, 24, 48] as const
 
 function num(value: unknown, fallback: number, min: number, max: number) {
   const n = typeof value === 'number' ? value : Number(value)
@@ -96,6 +101,8 @@ export function sanitizeState(raw: unknown): BuildState {
     circuit: typeof r.circuit === 'string' ? r.circuit : DEFAULT_STATE.circuit,
     circuitDistance: Math.round(num(r.circuitDistance, DEFAULT_STATE.circuitDistance, 1, 10)),
     units: UNITS.includes(r.units as Units) ? (r.units as Units) : DEFAULT_STATE.units,
+    sysVolts: SYS_VOLTS.includes(r.sysVolts as BuildState['sysVolts']) ? (r.sysVolts as BuildState['sysVolts']) : DEFAULT_STATE.sysVolts,
+    driveHours: num(r.driveHours, DEFAULT_STATE.driveHours, 0, 8),
   }
 }
 
@@ -115,6 +122,8 @@ type CompactState = {
   k?: number
   m?: number
   u?: number                  // 1 = US/imperial units
+  sv?: number                 // system volts: 12 | 24 | 48
+  dh?: number                 // daily driving hours (DC-DC input)
 }
 
 export function encodeState(state: BuildState): string {
@@ -137,6 +146,8 @@ export function encodeState(state: BuildState): string {
   if (circuitIdx > 0) diff.k = circuitIdx
   if (state.circuitDistance !== DEFAULT_STATE.circuitDistance) diff.m = state.circuitDistance
   if (state.units !== DEFAULT_STATE.units) diff.u = 1
+  if (state.sysVolts !== DEFAULT_STATE.sysVolts) diff.sv = state.sysVolts
+  if (state.driveHours !== DEFAULT_STATE.driveHours) diff.dh = state.driveHours
 
   const json = JSON.stringify(diff)
   return btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -179,6 +190,8 @@ function decodeCompact(raw: CompactState): BuildState {
     circuit: CIRCUITS[raw.k ?? -1] ?? DEFAULT_STATE.circuit,
     circuitDistance: raw.m,
     units: raw.u === 1 ? 'us' : 'uk',
+    sysVolts: raw.sv,
+    driveHours: raw.dh,
   })
 }
 
