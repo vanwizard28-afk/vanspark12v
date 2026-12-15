@@ -35,6 +35,9 @@ export const metadata: Metadata = {
     ],
     apple: '/apple-icon.png',
   },
+  verification: {
+    google: 'hsIZrbKXGEoB9UrqWkmr_1tmAfyS9R7w4vewKHURbk0',
+  },
 }
 
 export const viewport: Viewport = {
