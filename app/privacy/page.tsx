@@ -4,6 +4,7 @@ import { Zap } from 'lucide-react'
 export const metadata: Metadata = {
   title: 'Privacy Policy | VanSpark 12V Pro',
   description: 'How VanSpark 12V Pro handles your data.',
+  alternates: { canonical: '/privacy' },
 }
 
 const sections: [string, string][] = [

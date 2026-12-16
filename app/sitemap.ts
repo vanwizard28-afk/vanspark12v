@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next'
 import { GUIDES } from '@/lib/guides'
 
-const base = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
+const base = 'https://www.vanspark.co.uk'
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [

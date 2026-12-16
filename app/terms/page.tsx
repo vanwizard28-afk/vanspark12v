@@ -4,6 +4,7 @@ import { Zap } from 'lucide-react'
 export const metadata: Metadata = {
   title: 'Terms of Service | VanSpark 12V Pro',
   description: 'Terms of use for the VanSpark 12V Pro campervan electrical design tool.',
+  alternates: { canonical: '/terms' },
 }
 
 const sections: [string, string][] = [

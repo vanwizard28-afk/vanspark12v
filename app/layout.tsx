@@ -4,13 +4,15 @@ import GoogleTag, { AwinMasterTag } from '@/components/analytics'
 import './globals.css'
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
+  metadataBase: new URL('https://www.vanspark.co.uk'),
   title: 'VanSpark 12V Pro | Free Campervan Electrical Calculator & Wiring Diagram',
   description: 'Free campervan 12V calculator — size your leisure battery, solar array, inverter and cables live, then get a build-ready wiring diagram, parts list and safety checklist.',
+  alternates: { canonical: '/' },
   openGraph: {
     title: 'VanSpark 12V Pro | Free Campervan Electrical Calculator & Wiring Diagram',
     description: 'Size your campervan 12V system — battery, solar, inverter, cable and fuse schedules — with live standards-aware calculations.',
     type: 'website',
+    url: '/',
     siteName: 'VanSpark 12V Pro',
   },
   twitter: {

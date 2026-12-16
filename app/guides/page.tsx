@@ -6,6 +6,13 @@ import { GUIDES } from '@/lib/guides'
 export const metadata: Metadata = {
   title: 'Campervan Electrical Guides | VanSpark 12V Pro',
   description: 'Practical campervan electrical guides: cable size charts, leisure battery sizing, inverter selection and 12V wiring — with a live calculator for each.',
+  alternates: { canonical: '/guides' },
+  openGraph: {
+    title: 'Campervan Electrical Guides | VanSpark 12V Pro',
+    description: 'Practical campervan electrical guides: cable size charts, leisure battery sizing, inverter selection and 12V wiring — with a live calculator for each.',
+    type: 'website',
+    url: '/guides',
+  },
 }
 
 export default function GuidesIndex() {

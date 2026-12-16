@@ -17,7 +17,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: g.metaTitle,
     description: g.description,
-    openGraph: { title: g.metaTitle, description: g.description, type: 'article' },
+    alternates: { canonical: `/guides/${slug}` },
+    openGraph: { title: g.metaTitle, description: g.description, type: 'article', url: `/guides/${slug}` },
   }
 }
 
@@ -26,7 +27,10 @@ export default async function GuidePage({ params }: Props) {
   const guide = GUIDES.find((g) => g.slug === slug)
   if (!guide) notFound()
 
-  const others = GUIDES.filter((g) => g.slug !== slug)
+  // Three sibling guides for internal linking — deterministic wrap-around
+  // so every guide links onward and no two pages share the same set.
+  const idx = GUIDES.indexOf(guide)
+  const related = [1, 2, 3].map((i) => GUIDES[(idx + i) % GUIDES.length])
 
   return (
     <main className="min-h-screen bg-[#090d13] text-slate-100">
@@ -118,25 +122,61 @@ export default async function GuidePage({ params }: Props) {
           />
         </section>
 
+        {/* Paid CTA — the guide funnels into a pre-configured build, and
+            from there into the £12.99 printable workshop PDF. */}
         <Link
           href={buildLink(guide.buildIds)}
-          className="mt-12 flex items-center justify-between rounded-xl border border-amber-400/30 bg-amber-400/[0.08] p-5 transition hover:border-amber-400/60 hover:bg-amber-400/[0.12]"
+          className="mt-12 flex items-center justify-between rounded-xl border border-amber-400/30 bg-gradient-to-br from-amber-400/[0.1] to-[#111822] p-5 transition hover:border-amber-400/60"
         >
-          <p className="text-sm font-semibold text-white">{guide.ctaLabel}</p>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-amber-400">Take it into the van</p>
+            <p className="mt-1.5 text-sm font-semibold text-white">Save My Build — Printable Workshop PDF</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">Size this setup free in the calculator, then save the printable wiring schematic, fuse schedule and shopping cut-list — £12.99.</p>
+          </div>
           <ArrowRight className="size-5 shrink-0 text-amber-300" />
         </Link>
 
-        <nav className="mt-10 border-t border-white/[0.07] pt-8" aria-label="More guides">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">More guides</p>
-          <ul className="mt-3 grid gap-2">
-            {others.map((g) => (
+        <nav className="mt-10 border-t border-white/[0.07] pt-8" aria-label="Related guides">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Related Campervan Electrical Guides</p>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-3">
+            {related.map((g) => (
               <li key={g.slug}>
-                <Link href={`/guides/${g.slug}`} className="text-sm text-amber-300 hover:text-amber-200">{g.title}</Link>
+                <Link href={`/guides/${g.slug}`} className="block h-full rounded-xl border border-white/[0.08] bg-[#111822] p-4 text-sm font-medium text-slate-200 transition hover:border-amber-400/30 hover:text-amber-300">{g.title}</Link>
               </li>
             ))}
-            <li><Link href="/" className="text-sm text-slate-400 hover:text-slate-200">← Back to the calculator</Link></li>
           </ul>
+          <Link href="/" className="mt-4 inline-block text-sm text-slate-400 transition hover:text-slate-200">← Back to the calculator</Link>
         </nav>
+
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'Article',
+              headline: guide.title,
+              description: guide.description,
+              image: 'https://www.vanspark.co.uk/apple-icon.png',
+              mainEntityOfPage: `https://www.vanspark.co.uk/guides/${guide.slug}`,
+              author: { '@type': 'Organization', name: 'VanSpark', url: 'https://www.vanspark.co.uk' },
+              publisher: { '@type': 'Organization', name: 'VanSpark', url: 'https://www.vanspark.co.uk' },
+            }),
+          }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Calculator', item: 'https://www.vanspark.co.uk/' },
+                { '@type': 'ListItem', position: 2, name: 'Guides', item: 'https://www.vanspark.co.uk/guides' },
+                { '@type': 'ListItem', position: 3, name: guide.title, item: `https://www.vanspark.co.uk/guides/${guide.slug}` },
+              ],
+            }),
+          }}
+        />
       </div>
     </main>
   )
