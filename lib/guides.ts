@@ -20,6 +20,7 @@ export type Guide = {
   faqs: [string, string][]
   buildIds: string[]
   ctaLabel: string
+  relatedCalc?: string // slug of the matching /calculators tool page
 }
 
 // Encodes a calculator URL pre-loaded with the given preset appliances active.
@@ -34,6 +35,7 @@ export function buildLink(activeIds: string[]): string {
 export const GUIDES: Guide[] = [
   {
     slug: 'campervan-cable-size-chart',
+    relatedCalc: '12v-cable-voltage-drop-calculator',
     title: 'Campervan Cable Size Chart: What mm² Do You Actually Need?',
     metaTitle: 'Campervan Cable Size Chart (12V) — mm² by Amps & Distance | VanSpark',
     description: 'The complete 12V campervan cable size chart. Worked out on the full round trip — positive out and negative back — keeping voltage drop under 3%.',
@@ -141,6 +143,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: 'what-size-inverter-campervan',
+    relatedCalc: 'inverter-size-calculator',
     title: 'What Size Inverter Do You Need for a Campervan?',
     metaTitle: 'What Size Inverter for a Campervan? — Watts, Surge & Cable | VanSpark',
     description: 'How to size a campervan inverter: add your 240V loads, apply the surge margin, then cable and fuse the DC side properly — the part most guides skip.',
@@ -357,6 +360,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: 'dc-dc-charger-vs-split-charge',
+    relatedCalc: 'dc-dc-charger-sizing',
     title: 'DC-DC Charger vs Split Charge Relay: What Your Van Actually Needs',
     metaTitle: 'DC-DC Charger vs Split Charge Relay — Campervan Guide | VanSpark',
     description: 'Split charge relay or DC-DC (battery-to-battery) charger? Why smart alternators changed the answer, what amp rating to pick, and how to fuse both ends.',

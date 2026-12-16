@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Zap, ArrowRight, ChevronDown } from 'lucide-react'
 import { GUIDES, buildLink } from '@/lib/guides'
+import { CALC_PAGES } from '@/lib/calculators'
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -31,6 +32,7 @@ export default async function GuidePage({ params }: Props) {
   // so every guide links onward and no two pages share the same set.
   const idx = GUIDES.indexOf(guide)
   const related = [1, 2, 3].map((i) => GUIDES[(idx + i) % GUIDES.length])
+  const calcPage = guide.relatedCalc ? CALC_PAGES.find((p) => p.slug === guide.relatedCalc) : null
 
   return (
     <main className="min-h-screen bg-[#090d13] text-slate-100">
@@ -61,6 +63,16 @@ export default async function GuidePage({ params }: Props) {
           </div>
           <ArrowRight className="size-5 shrink-0 text-amber-300" />
         </Link>
+
+        {calcPage && (
+          <Link
+            href={`/calculators/${calcPage.slug}`}
+            className="mt-3 flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#111822] p-4 transition hover:border-amber-400/30"
+          >
+            <p className="text-xs text-slate-400">Want the dedicated tool? <span className="font-semibold text-slate-200">{calcPage.title} →</span></p>
+            <ArrowRight className="size-4 shrink-0 text-slate-600" />
+          </Link>
+        )}
 
         <div className="mt-12 grid gap-10">
           {guide.sections.map((section) => (

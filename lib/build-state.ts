@@ -195,6 +195,22 @@ function decodeCompact(raw: CompactState): BuildState {
   })
 }
 
+// Builds a full, sanitized BuildState for a marketing/tool landing page —
+// defaults for anything not overridden, appliance activity chosen by id list.
+export function presetState(overrides: Partial<BuildState> & { activeIds?: string[] } = {}): BuildState {
+  const { activeIds, ...rest } = overrides
+  return sanitizeState({
+    ...rest,
+    appliances: PRESET_APPLIANCES.map((a) => ({ ...a, active: activeIds ? activeIds.includes(a.id) : a.active })),
+  })
+}
+
+// Same ?build= codec the calculator hydrates from — used by tool landing
+// pages and guides to deep-link a fully pre-configured build.
+export function buildLinkState(overrides: Parameters<typeof presetState>[0] = {}): string {
+  return `/?build=${encodeState(presetState(overrides))}`
+}
+
 export function decodeState(encoded: string): BuildState | null {
   try {
     const b64 = encoded.replace(/-/g, '+').replace(/_/g, '/')

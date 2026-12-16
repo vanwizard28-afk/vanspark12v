@@ -1,3 +1,5 @@
+'use client'
+
 import { MEGA_FUSES, selectCable, selectFuse, type SystemSizing } from '@/lib/electrical'
 import type { BuildState } from '@/lib/build-state'
 import { fmtFuseType, fmtGauge, fmtLen, terms } from '@/lib/units'
