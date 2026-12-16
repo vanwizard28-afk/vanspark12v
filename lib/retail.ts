@@ -32,7 +32,6 @@ export const ECOWORTHY_AFFILIATE_URL = `${ECOWORTHY_URL}?sca_ref=${ECOWORTHY_REF
 // carry both networks' tracking, so it no longer routes via Awin.
 const AWIN_MERCHANT_MIDS: Record<string, string> = {
   'uk.renogy.com': '127461',
-  'lushlobster.com': '130141',
 }
 
 // Per-domain affiliate params for direct programs (no network), injected
@@ -46,11 +45,41 @@ const AFFILIATE_TAGS: Record<string, string> = {
   // links were rerouted to tagged Amazon searches.
 }
 
-export function withUtm(href: string, campaign: string) {
+// US Amazon Associates tag — set NEXT_PUBLIC_AMAZON_US_TAG when the US
+// account is approved. US links still work untagged until then.
+const AMAZON_US_TAG = process.env.NEXT_PUBLIC_AMAZON_US_TAG
+
+// UK domains → their US equivalents when the visitor is in US mode.
+const US_DOMAIN_REWRITES: [string, string][] = [
+  ['www.amazon.co.uk', 'www.amazon.com'],
+  ['uk.renogy.com', 'www.renogy.com'],
+  ['uk.eco-worthy.com', 'www.eco-worthy.com'],
+]
+
+// UK-only brands with no US storefront — US mode swaps the destination for
+// an equivalent amazon.com search rather than dead-ending on a UK site.
+const UK_ONLY_US_FALLBACK: Record<string, string> = {
+  'fogstar.co.uk': 'https://www.amazon.com/s?k=12v+heated+lifepo4+battery',
+  'vanjunkies.co.uk': 'https://www.amazon.com/s?k=victron+camper+van+electrical',
+}
+
+export function withUtm(href: string, campaign: string, us = false) {
   let url = href
+  if (us) {
+    for (const [from, to] of US_DOMAIN_REWRITES) url = url.replace(from, to)
+    for (const [domain, fallback] of Object.entries(UK_ONLY_US_FALLBACK)) {
+      if (url.includes(domain)) url = fallback
+    }
+  }
   // Affiliate params attribute the commission — appended automatically so
   // every BOM row and hardware card inherits them with no per-link work.
-  for (const [domain, param] of Object.entries(AFFILIATE_TAGS)) {
+  const tags: Record<string, string> = us
+    ? {
+        ...(AMAZON_US_TAG ? { 'amazon.com': `tag=${AMAZON_US_TAG}` } : {}),
+        'eco-worthy.com': `sca_ref=${ECOWORTHY_REF}`,
+      }
+    : AFFILIATE_TAGS
+  for (const [domain, param] of Object.entries(tags)) {
     const key = param.split('=')[0]
     if (url.includes(domain) && !url.includes(`${key}=`)) {
       url += `${url.includes('?') ? '&' : '?'}${param}`
@@ -66,11 +95,23 @@ export function withUtm(href: string, campaign: string) {
   return url
 }
 
+// Retailer metadata for a given region — used for BOM "Buy" labels and
+// storefront fallback links. UK-only merchants fall back to Amazon US.
+export function retailerFor(key: RetailerKey, us: boolean) {
+  if (!us) return RETAILERS[key]
+  switch (key) {
+    case 'amazon': return { name: 'Amazon US', href: 'https://www.amazon.com/' }
+    case 'renogy': return { name: 'Renogy', href: 'https://www.renogy.com/search?q=lifepo4' }
+    case 'ecoworthy': return { name: 'Eco-Worthy', href: 'https://www.eco-worthy.com/search?q=lifepo4' }
+    default: return { name: 'Amazon US', href: UK_ONLY_US_FALLBACK['fogstar.co.uk'] }
+  }
+}
+
 // Spread onto <a> tags: adds UTM, sponsored rel (Google-compliant), and a
 // click event for conversion tracking.
-export function affiliateProps(href: string, item: string, campaign = 'hardware') {
+export function affiliateProps(href: string, item: string, campaign = 'hardware', us = false) {
   return {
-    href: withUtm(href, campaign),
+    href: withUtm(href, campaign, us),
     target: '_blank' as const,
     rel: 'noopener noreferrer sponsored',
     onClick: () => trackEvent('affiliate_click', { item, campaign }),

@@ -67,7 +67,7 @@ import {
 import { downloadBlueprint } from '@/lib/pdf'
 import { fmtGauge, fmtGaugeRange, fmtLen, fmtFuseType, terms, type Units } from '@/lib/units'
 import { trackEvent, trackConversion } from '@/lib/analytics'
-import { RETAILERS, affiliateProps, cableGuide, ECOWORTHY_URL, type RetailerKey } from '@/lib/retail'
+import { retailerFor, affiliateProps, cableGuide, ECOWORTHY_URL, type RetailerKey } from '@/lib/retail'
 import { PRESET_BUILDS, presetState } from '@/lib/presets'
 import { GUIDES } from '@/lib/guides'
 import Schematic from '@/components/schematic'
@@ -571,7 +571,7 @@ export default function Page() {
   const rowSpec = (r: BomRow) => rowVariant(r)?.spec ?? r.spec
   const rowGuide = (r: BomRow) => rowVariant(r)?.guide ?? r.guide
   const rowShop = (r: BomRow) => rowVariant(r)?.shop ?? r.shop
-  const rowHref = (r: BomRow) => rowVariant(r)?.href ?? r.href ?? RETAILERS[rowShop(r)].href
+  const rowHref = (r: BomRow) => rowVariant(r)?.href ?? r.href ?? retailerFor(rowShop(r), us).href
   const estLow = [...coreRows, ...supplyRows].reduce((s, r) => s + rowGuide(r)[0] * r.qtyN, 0)
   const estHigh = [...coreRows, ...supplyRows].reduce((s, r) => s + rowGuide(r)[1] * r.qtyN, 0)
 
@@ -591,8 +591,8 @@ export default function Page() {
               <td className="px-4 py-2.5 text-slate-400">{rowSpec(row)}</td>
               <td className="px-4 py-2.5 text-amber-300">£{rowGuide(row)[0]}–{rowGuide(row)[1]}</td>
               <td className="px-4 py-2.5">
-                <a {...affiliateProps(rowHref(row), row.item, 'bom')} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-amber-400/30 bg-amber-400/[0.08] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 transition hover:border-amber-400/60 hover:bg-amber-400/[0.16] hover:text-amber-200">
-                  {RETAILERS[rowShop(row)].name} <ExternalLink className="size-3" />
+                <a {...affiliateProps(rowHref(row), row.item, 'bom', us)} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-amber-400/30 bg-amber-400/[0.08] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 transition hover:border-amber-400/60 hover:bg-amber-400/[0.16] hover:text-amber-200">
+                  {retailerFor(rowShop(row), us).name} <ExternalLink className="size-3" />
                 </a>
               </td>
             </tr>
@@ -608,7 +608,7 @@ export default function Page() {
     <>
       <div className="mt-5 flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-4 py-3.5 sm:flex-row sm:items-center">
         <p className="text-xs leading-5 text-slate-400"><span className="font-semibold text-amber-300">Hardware partner — Eco-Worthy.</span> Budget-friendly LiFePO4 batteries, solar kits, MPPTs and DC-DC chargers covering most of this list.</p>
-        <a {...affiliateProps(ECOWORTHY_URL, 'ecoworthy-partner', 'bom-cta')} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300">
+        <a {...affiliateProps(ECOWORTHY_URL, 'ecoworthy-partner', 'bom-cta', us)} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300">
           Shop the kit <ExternalLink className="size-3.5" />
         </a>
       </div>
@@ -1789,7 +1789,7 @@ export default function Page() {
               <p className="mt-3 text-center text-[10px] text-slate-600">Secure payment via Stripe · 30-day money-back guarantee · your PDF generates automatically once payment completes.</p>
               <p className="mt-2 text-center text-[10px] text-slate-600">
                 Need the kit too?{' '}
-                <a {...affiliateProps(ECOWORTHY_URL, 'ecoworthy-partner', 'blueprint')} className="text-slate-400 underline underline-offset-2 transition hover:text-amber-300">
+                <a {...affiliateProps(ECOWORTHY_URL, 'ecoworthy-partner', 'blueprint', us)} className="text-slate-400 underline underline-offset-2 transition hover:text-amber-300">
                   Shop Eco-Worthy — hardware partner
                 </a>
               </p>
@@ -1860,8 +1860,8 @@ export default function Page() {
           </div>
           <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Premium picks — Victron / Fogstar / Blue Sea</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {hardwarePremium.map((item) => (
-              <a key={item.name} {...affiliateProps(item.href, item.name)} className="group rounded-xl border border-white/[0.08] bg-[#111822] p-5 transition hover:-translate-y-0.5 hover:border-amber-400/30 hover:bg-[#141e2a]">
+            {hardwarePremium.filter((item) => !us || item.type !== 'UK SUPPLIER').map((item) => (
+              <a key={item.name} {...affiliateProps(item.href, item.name, 'hardware', us)} className="group rounded-xl border border-white/[0.08] bg-[#111822] p-5 transition hover:-translate-y-0.5 hover:border-amber-400/30 hover:bg-[#141e2a]">
                 <div className="flex items-start justify-between">
                   <span className="rounded-md bg-slate-800 px-2 py-1 text-[9px] font-bold tracking-wider text-slate-500">{item.type}</span>
                   <ExternalLink className="size-4 text-slate-600 transition group-hover:text-amber-400" />
@@ -1874,7 +1874,7 @@ export default function Page() {
           <p className="mb-3 mt-7 text-[10px] font-bold uppercase tracking-wider text-slate-500">Mid-tier picks — Renogy</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {hardwareMid.map((item) => (
-              <a key={item.name} {...affiliateProps(item.href, item.name)} className="group rounded-xl border border-white/[0.08] bg-[#111822] p-5 transition hover:-translate-y-0.5 hover:border-amber-400/30 hover:bg-[#141e2a]">
+              <a key={item.name} {...affiliateProps(item.href, item.name, 'hardware', us)} className="group rounded-xl border border-white/[0.08] bg-[#111822] p-5 transition hover:-translate-y-0.5 hover:border-amber-400/30 hover:bg-[#141e2a]">
                 <div className="flex items-start justify-between">
                   <span className="rounded-md bg-slate-800 px-2 py-1 text-[9px] font-bold tracking-wider text-slate-500">{item.type}</span>
                   <ExternalLink className="size-4 text-slate-600 transition group-hover:text-amber-400" />
@@ -1886,13 +1886,13 @@ export default function Page() {
           </div>
           <div className="mb-3 mt-7 flex items-baseline justify-between gap-3">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Budget-friendly picks — Eco-Worthy / generic</p>
-            <a {...affiliateProps(ECOWORTHY_URL, 'ecoworthy-storefront', 'hardware')} className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-400 transition hover:text-amber-300">
+            <a {...affiliateProps(ECOWORTHY_URL, 'ecoworthy-storefront', 'hardware', us)} className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-400 transition hover:text-amber-300">
               Shop Eco-Worthy <ExternalLink className="size-3" />
             </a>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {hardwareBudget.map((item) => (
-              <a key={item.name} {...affiliateProps(item.href, item.name)} className="group rounded-xl border border-white/[0.08] bg-[#111822] p-5 transition hover:-translate-y-0.5 hover:border-amber-400/30 hover:bg-[#141e2a]">
+              <a key={item.name} {...affiliateProps(item.href, item.name, 'hardware', us)} className="group rounded-xl border border-white/[0.08] bg-[#111822] p-5 transition hover:-translate-y-0.5 hover:border-amber-400/30 hover:bg-[#141e2a]">
                 <div className="flex items-start justify-between">
                   <span className="rounded-md bg-slate-800 px-2 py-1 text-[9px] font-bold tracking-wider text-slate-500">{item.type}</span>
                   <ExternalLink className="size-4 text-slate-600 transition group-hover:text-amber-400" />
