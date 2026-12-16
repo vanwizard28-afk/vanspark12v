@@ -1680,6 +1680,7 @@ export default function Page() {
                   '@type': 'Product',
                   name: 'VanSpark 12V Pro Build Blueprint',
                   description: 'Build-ready campervan 12V electrical blueprint PDF — wiring schematic, fuse/cable schedule, equipment BOM and safety checklist generated from your exact configuration.',
+                  image: 'https://www.vanspark.co.uk/apple-icon.png',
                   brand: { '@type': 'Brand', name: 'VanSpark 12V Pro' },
                   offers: {
                     '@type': 'Offer',
@@ -1687,6 +1688,21 @@ export default function Page() {
                     priceCurrency: 'GBP',
                     availability: 'https://schema.org/InStock',
                     url: 'https://vanspark.co.uk/#download',
+                    hasMerchantReturnPolicy: {
+                      '@type': 'MerchantReturnPolicy',
+                      applicableCountry: 'GB',
+                      returnPolicyCategory: 'https://schema.org/MerchantReturnNotPermitted',
+                    },
+                    shippingDetails: {
+                      '@type': 'OfferShippingDetails',
+                      shippingRate: { '@type': 'MonetaryAmount', value: '0.00', currency: 'GBP' },
+                      shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'GB' },
+                      deliveryTime: {
+                        '@type': 'ShippingDeliveryTime',
+                        handlingTime: { '@type': 'QuantitativeValue', minValue: 0, maxValue: 0, unitCode: 'DAY' },
+                        transitTime: { '@type': 'QuantitativeValue', minValue: 0, maxValue: 0, unitCode: 'DAY' },
+                      },
+                    },
                   },
                 }),
               }}
