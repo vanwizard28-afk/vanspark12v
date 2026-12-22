@@ -1534,7 +1534,7 @@ export default function Page() {
                             <li className="flex items-center gap-1.5"><Check className="size-3.5 shrink-0 text-amber-400" /> Circuit-by-circuit cable &amp; fuse schedule</li>
                             <li className="flex items-center gap-1.5"><Check className="size-3.5 shrink-0 text-amber-400" /> Printable master wiring schematic</li>
                             <li className="flex items-center gap-1.5"><Check className="size-3.5 shrink-0 text-amber-400" /> Shopping cut-list for every component</li>
-                            <li className="flex items-center gap-1.5"><Check className="size-3.5 shrink-0 text-amber-400" /> Safety sign-off checklist</li>
+                            <li className="flex items-center gap-1.5"><Check className="size-3.5 shrink-0 text-amber-400" /> Cut-out fuse labels &amp; sign-off record</li>
                           </ul>
                           <button
                             onClick={() => {
@@ -1653,14 +1653,14 @@ export default function Page() {
             <p className="mt-2 max-w-xl text-xs leading-5 text-slate-400">A complete, build-ready PDF generated from your exact configuration — every figure below comes from your live design, prepared for a qualified installer to review.</p>
             <div className="mt-5 grid gap-2 sm:grid-cols-2">
               {[
-                'Master wiring schematic',
-                'Personalised component list',
+                'Labelled wiring schematic',
+                'Component list & shopping BOM',
                 'Cable sizing & fuse schedule',
                 'Voltage-drop calculations',
                 'Battery & solar recommendations',
-                'Bill of materials (BOM)',
-                'Safety checklist',
-                'Printable design record',
+                'Chassis bonding & earthing guide',
+                'Cut-out fuse & breaker labels',
+                'Checklist with installer sign-off',
               ].map((item) => (
                 <div key={item} className="flex items-center gap-2 rounded-lg bg-slate-950/40 px-3 py-2.5 text-xs text-slate-300"><Check className="size-3.5 shrink-0 text-emerald-400" />{item}</div>
               ))}
@@ -1739,7 +1739,7 @@ export default function Page() {
                 <div className="pointer-events-none absolute inset-0 grid place-items-center">
                   <span className="rotate-[-16deg] text-4xl font-black tracking-[.3em] text-slate-900/[0.06]">SAMPLE</span>
                 </div>
-                <p className="text-[9px] font-bold uppercase tracking-[.2em] text-slate-400">VanSpark 12V Pro — Build Blueprint</p>
+                <p className="text-[9px] font-bold uppercase tracking-[.2em] text-slate-400">VanSpark {state.sysVolts}V Pro — Build Blueprint</p>
                 <p className="mt-1 text-xs font-bold">System schedule · {state.season}</p>
                 <div className="mt-2 space-y-1 font-mono text-[10px] leading-4 text-slate-600">
                   <p>Battery bank ....... {totals.batteryAh}Ah {state.chemistry} @ {state.sysVolts}V</p>
@@ -1748,7 +1748,16 @@ export default function Page() {
                   <p>Main cable ......... {fmtGauge(totals.mainCable.size, us)} · {totals.mainFuseA}A {fmtFuseType(totals.mainFuseType, us)} fuse</p>
                   <p>Branch circuits .... {totals.branches.length} fused runs</p>
                 </div>
-                <p className="mt-2 border-t border-slate-200 pt-1.5 text-[8px] leading-3 text-slate-400">Live excerpt from your build — the full PDF includes the wiring schematic, complete fuse/cable schedule and compliance checklist.</p>
+                <div className="mt-2.5 grid grid-cols-3 gap-1">
+                  {[
+                    `MAIN FUSE · ${totals.mainFuseA}A`,
+                    ...(totals.inverterSupply ? [`INVERTER · ${totals.inverterSupply.fuseA}A`] : []),
+                    ...(totals.branches[0] ? [`${totals.branches[0].name.split(' ')[0].toUpperCase()} · ${totals.branches[0].fuseA}A`] : []),
+                  ].slice(0, 3).map((l) => (
+                    <span key={l} className="truncate rounded border border-dashed border-slate-300 px-1 py-0.5 text-center font-mono text-[7px] font-bold text-slate-500">{l}</span>
+                  ))}
+                </div>
+                <p className="mt-2 border-t border-slate-200 pt-1.5 text-[8px] leading-3 text-slate-400">Live excerpt from your build — the full PDF adds the labelled wiring schematic, complete cable &amp; fuse schedules, a cut-out label strip, step-by-step checklist and installer sign-off record.</p>
               </div>
               <div className="mt-5 rounded-xl border border-white/[0.08] bg-slate-950/50 p-5">
                 <div className="flex items-center gap-3">
@@ -1758,14 +1767,16 @@ export default function Page() {
                     <p className="text-xs text-slate-500">Instant PDF download · One-time payment</p>
                   </div>
                 </div>
-                <ul className="mt-5 grid gap-2.5 text-sm text-slate-300">
+                <ul className="mt-5 grid gap-2.5 text-sm text-slate-300 sm:grid-cols-2">
                   {[
-                    'Master wiring schematic',
-                    'Personalised component list & BOM',
+                    'Labelled wiring schematic',
+                    'Component list & shopping BOM',
                     'Cable sizing & fuse schedule',
                     'Voltage-drop calculations',
                     'Battery & solar recommendations',
-                    'Safety checklist & printable design record',
+                    'Chassis bonding & earthing guide',
+                    'Cut-out fuse & breaker labels',
+                    'Checklist with installer sign-off',
                   ].map((item) => (
                     <li key={item} className="flex items-center gap-2"><Check className="size-4 shrink-0 text-emerald-400" />{item}</li>
                   ))}
