@@ -74,21 +74,39 @@ function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSiz
     wire(x + colA, by + bh / 2, bx, batMid)
   })
 
-  box(bx, y + 9, colB, 30, [t.houseBatteryTitle, `${s.batteryAh}Ah ${state.chemistry}`])
+  box(bx, y + 9, colB, 30, [t.houseBatteryTitle, `${s.batteryAh}Ah ${state.chemistry}`, `${state.sysVolts}V nominal`])
   wire(bx + colB / 2, y + 39, bx + colB / 2, y + 43)
   box(bx, y + 43, colB, 7, ['Negatives via SmartShunt'])
+  // Single-point chassis bond — ground symbol under the shunt box.
+  const gx = bx + colB / 2
+  const gy = y + 50
+  wire(gx, gy, gx, gy + 3)
+  doc.setDrawColor(100, 116, 139)
+  doc.line(gx - 3, gy + 3, gx + 3, gy + 3)
+  doc.line(gx - 2, gy + 4.5, gx + 2, gy + 4.5)
+  doc.line(gx - 1, gy + 6, gx + 1, gy + 6)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(5.8)
+  doc.setTextColor(...SLATE)
+  doc.text('chassis bond', gx + 4, gy + 5)
 
   const consumers = [
-    [`${s.mainFuseA}A fuse » isolator`, 'positive busbar'],
-    [`Fuse block ${Math.max(6, s.branches.length + 2)}-way`, `${s.branches.length} × 12V circuits`],
+    { lines: [`${s.mainFuseA}A fuse > isolator`, 'positive busbar'], wire: fmtGauge(s.mainCable.size, us) },
+    { lines: [`Fuse block ${Math.max(6, s.branches.length + 2)}-way`, `${s.branches.length} × 12V circuits`], wire: '' },
     s.inverterSupply
-      ? [`${s.inverterSupply.fuseA}A fuse » inverter ${s.inverterW}W`, `${t.acVolts} via ${t.rcd}`]
-      : ['(no inverter)', '12V-only build'],
+      ? { lines: [`${s.inverterSupply.fuseA}A fuse > inverter ${s.inverterW}W`, `${t.acVolts} via ${t.rcd}`], wire: fmtGauge(s.inverterSupply.cable.size, us) }
+      : { lines: ['(no inverter)', '12V-only build'], wire: '' },
   ]
-  consumers.forEach((lines, i) => {
+  consumers.forEach((c, i) => {
     const by = y + i * (bh + 4.5)
-    box(cx, by, colC, bh, lines)
+    box(cx, by, colC, bh, c.lines)
     wire(bx + colB, batMid, cx, by + bh / 2)
+    if (c.wire) {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(5.8)
+      doc.setTextColor(...SLATE)
+      doc.text(c.wire, bx + colB + (cx - bx - colB) / 2, (batMid + by + bh / 2) / 2 - 1, { align: 'center' })
+    }
   })
 }
 
@@ -108,7 +126,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(17)
   doc.setTextColor(255, 255, 255)
-  doc.text('VanSpark 12V Pro', margin, 15)
+  doc.text(`VanSpark ${state.sysVolts}V Pro`, margin, 15)
   doc.setFontSize(10)
   doc.setTextColor(251, 191, 36)
   doc.text('WORKSHOP BUILD BLUEPRINT', margin, 23)
@@ -116,7 +134,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
   doc.setFontSize(8.5)
   doc.setTextColor(148, 163, 184)
   const date = new Date().toLocaleDateString(us ? 'en-US' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-  doc.text(`Generated ${date} · ${state.season} preset · ${t.standard}`, margin, 29)
+  doc.text(`Generated ${date} · ${state.sysVolts}V DC · ${us ? 'US · AWG / ft' : 'UK · mm² / m'} · ${state.season} preset · ${t.standard}`, margin, 29)
 
   y = 40
   const need = (h: number) => {
@@ -126,7 +144,9 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     }
   }
   const section = (title: string) => {
-    need(16)
+    // Reserve room for the heading plus a table header and first body row —
+    // a heading alone at the foot of a page orphans the table that follows.
+    need(28)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(11)
     doc.setTextColor(...AMBER)
@@ -140,7 +160,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
   // Contents strip
   doc.setFontSize(8)
   doc.setTextColor(...SLATE)
-  doc.text('Inside this pack: system diagram & summary · equipment list · cable schedule · fuse schedule · installation checklist', margin, y)
+  doc.text('Inside this pack: system diagram & summary · equipment list · cable schedule · fuse schedule · installation checklist · fuse labels & sign-off', margin, y)
   y += 6
 
   // 0 — Safety & scope notice
@@ -165,9 +185,9 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
 
   // 1 — System diagram & summary
   section('1 · System diagram & summary')
-  need(58)
+  need(64)
   systemDiagram(doc, margin, y, contentW, s, state)
-  y += 52
+  y += 59
   doc.setFontSize(7.5)
   doc.setTextColor(...SLATE)
   doc.text('Simplified single-line diagram — indicative layout only, not to scale. Route and mount to suit your vehicle.', margin, y)
@@ -194,6 +214,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     ],
     headStyles: HEAD,
     styles: TABLE,
+    rowPageBreak: 'avoid',
     alternateRowStyles: ZEBRA,
   })
   afterTable()
@@ -223,12 +244,13 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       ['Fuse block', `${s.branches.length} circuits + spares`, `${Math.max(6, s.branches.length + 2)}-way`],
       ...bomCableRows,
       [`${fmtFuseType(s.mainFuseType, us)} fuse + holder`, t.fuseWithin, `1× ${s.mainFuseA}A`],
-      ['Tinned copper lugs', `${fmtGauge(s.mainCable.size, us)} main run`, '4'],
+      ['Tinned copper lugs', `${fmtGauge(s.mainCable.size, us)} main + inverter runs · adhesive heat-shrink`, '6'],
       ...(fuseSummary ? [['Blade fuses', '1.25× circuit load', fuseSummary]] : []),
       ...(s.inverterW > 0 ? [[`AC ${t.consumerUnit}`, `${t.rcd} + ${t.shoreCable}`, '1']] : []),
     ],
     headStyles: HEAD,
     styles: TABLE,
+    rowPageBreak: 'avoid',
     alternateRowStyles: ZEBRA,
   })
   afterTable()
@@ -242,7 +264,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
   // 3 — Cable schedule
   const cableRows: string[][] = [
     [
-      'Battery » isolator » +ve busbar (main feed)',
+      'Battery > isolator > +ve busbar (main feed)',
       fmtGauge(s.mainCable.size, us),
       fmtLen(state.distance, us),
       `~${fmtLen(Math.ceil(state.distance * 2 * 1.1), us)}`,
@@ -253,7 +275,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
   if (s.inverterSupply) {
     const inv = s.inverterSupply
     cableRows.push([
-      `Battery » inverter (${s.inverterW}W)`,
+      `Battery > inverter (${s.inverterW}W)`,
       fmtGauge(inv.cable.size, us),
       fmtLen(INVERTER_RUN_M, us),
       `~${fmtLen(Math.ceil(INVERTER_RUN_M * 2 * 1.1), us)}`,
@@ -263,7 +285,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     if (!inv.cable.pass) {
       const pair = parallelPairSize(inv.cable, inv.fuseA)
       cableRows.push([
-        '  ↳ exceeds single-conductor limits',
+        '   exceeds single-conductor limits',
         'parallel runs',
         '—',
         pair ? `2× ${fmtGauge(pair, us)} per pole, equal length` : 'or use a higher-voltage bank',
@@ -274,7 +296,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
   }
   for (const b of s.branches) {
     cableRows.push([
-      `Fuse block » ${b.name}`,
+      `Fuse block > ${b.name}`,
       fmtGauge(b.wireMm2, us),
       fmtLen(state.branchRun, us),
       fmtLen(b.metres, us),
@@ -290,9 +312,25 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     body: cableRows,
     headStyles: HEAD,
     styles: TABLE,
+    rowPageBreak: 'avoid',
     alternateRowStyles: ZEBRA,
   })
   afterTable()
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8)
+  doc.setTextColor(...SLATE)
+  need(10)
+  doc.text(
+    doc.splitTextToSize(
+      `Main & inverter feed terminations: tinned copper lugs matched to the ${fmtGauge(s.mainCable.size, us)} conductor, ` +
+        'hex/indent crimped — never solder-only — sealed with adhesive-lined heat-shrink, and re-torqued after the first week. ' +
+        'Support every run at roughly 300mm intervals and keep positive and negative together.',
+      contentW,
+    ),
+    margin,
+    y,
+  )
+  y += 11
 
   // 4 — Fuse schedule
   const fuseRows: string[][] = [
@@ -321,6 +359,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     body: fuseRows,
     headStyles: HEAD,
     styles: TABLE,
+    rowPageBreak: 'avoid',
     alternateRowStyles: ZEBRA,
   })
   afterTable()
@@ -375,7 +414,9 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
   ]
   let step = 0
   for (const { phase, steps } of phases) {
-    need(10)
+    // Keep the phase header with its table — a lone heading at a page foot
+    // reads as a dangling fragment.
+    need(24)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(9)
     doc.setTextColor(...INK)
@@ -391,6 +432,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       }),
       headStyles: HEAD,
       styles: TABLE,
+      rowPageBreak: 'avoid',
       columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 9 } },
       alternateRowStyles: ZEBRA,
       didDrawCell: (data) => {
@@ -405,6 +447,67 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     y -= 3
   }
 
+  // 6 — Fuse & breaker label strip
+  section('6 · Fuse & breaker labels')
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8)
+  doc.setTextColor(...SLATE)
+  doc.text('Print, cut along the dotted lines and fix beside each device — clear tape or a laminating pouch survives the garage.', margin, y + 3)
+  y += 8
+  const labels = [
+    `MAIN FUSE · ${s.mainFuseA}A ${fmtFuseType(s.mainFuseType, us)}`,
+    'MASTER ISOLATOR · OFF WHEN PARKED',
+    ...(s.inverterSupply ? [`INVERTER FEED · ${s.inverterSupply.fuseA}A ${fmtFuseType(s.inverterSupply.fuseType, us)}`] : []),
+    'NEGATIVE > SINGLE CHASSIS BOND',
+    'ALL NEGS VIA SHUNT',
+    `DC-DC · 40A FUSED BOTH ENDS`,
+    ...s.branches.map((b) => `${b.name.toUpperCase()} · ${b.fuseA}A`),
+  ]
+  const perRow = 3
+  const labelGap = 3
+  const labelW = (contentW - labelGap * (perRow - 1)) / perRow
+  const labelH = 10
+  for (let i = 0; i < labels.length; i += perRow) {
+    need(labelH + labelGap)
+    labels.slice(i, i + perRow).forEach((label, col) => {
+      const lx = margin + col * (labelW + labelGap)
+      doc.setDrawColor(148, 163, 184)
+      doc.setLineWidth(0.25)
+      doc.setLineDashPattern([1.2, 1.2], 0)
+      doc.roundedRect(lx, y, labelW, labelH, 1, 1, 'D')
+      doc.setLineDashPattern([], 0)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(6.2)
+      doc.setTextColor(...INK)
+      doc.text(doc.splitTextToSize(label, labelW - 4)[0] as string, lx + labelW / 2, y + 6, { align: 'center' })
+    })
+    y += labelH + labelGap
+  }
+  y += 3
+
+  // 7 — Sign-off
+  section('7 · Sign-off')
+  need(24)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8)
+  doc.setTextColor(...SLATE)
+  doc.text(`Complete once the checklist above is ticked. All ${t.acV}V AC work must be signed off by a qualified person.`, margin, y + 3)
+  y += 8
+  const signBoxes = ['Installed by', s.inverterW > 0 ? 'AC verified by (qualified person)' : 'Verified by', 'Date energised']
+  const sbW = (contentW - 8) / 3
+  signBoxes.forEach((label, i) => {
+    const lx = margin + i * (sbW + 4)
+    doc.setDrawColor(148, 163, 184)
+    doc.setLineWidth(0.3)
+    doc.rect(lx, y, sbW, 18)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(6.5)
+    doc.setTextColor(...SLATE)
+    doc.text(label.toUpperCase(), lx + 2.5, y + 4.5)
+    doc.line(lx + 2.5, y + 14.5, lx + sbW - 2.5, y + 14.5)
+  })
+  y += 24
+
   // Footer on every page
   const pages = doc.getNumberOfPages()
   for (let i = 1; i <= pages; i++) {
@@ -412,9 +515,9 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(7.5)
     doc.setTextColor(...SLATE)
-    doc.text(`VanSpark 12V Pro · Calculated guidance only — verify all protection and ${t.acV}V work on site with a competent installer.`, margin, 290)
+    doc.text(`VanSpark ${state.sysVolts}V Pro · Calculated guidance only — verify all protection and ${t.acV}V work on site with a competent installer.`, margin, 290)
     doc.text(`${i} / ${pages}`, pageW - margin, 290, { align: 'right' })
   }
 
-  doc.save(`vanspark-12v-blueprint-${new Date().toISOString().slice(0, 10)}.pdf`)
+  doc.save(`vanspark-${state.sysVolts}v-blueprint-${new Date().toISOString().slice(0, 10)}.pdf`)
 }
