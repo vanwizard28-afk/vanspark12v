@@ -14,7 +14,7 @@ const HEAD = {
   fontStyle: 'bold' as const,
   fontSize: 8.5,
 }
-const TABLE = { fontSize: 8.5, textColor: INK, cellPadding: 2.2 }
+const TABLE = { fontSize: 8.5, textColor: INK, cellPadding: 2.0 }
 const ZEBRA = { fillColor: [248, 250, 252] as [number, number, number] }
 
 const SAFETY_TITLE = 'IMPORTANT — CALCULATED GUIDANCE, NOT AN INSTALLATION DESIGN'
@@ -102,10 +102,15 @@ function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSiz
     box(cx, by, colC, bh, c.lines)
     wire(bx + colB, batMid, cx, by + bh / 2)
     if (c.wire) {
+      const lx = bx + colB + (cx - bx - colB) / 2
+      const ly = (batMid + by + bh / 2) / 2 - 2.2
+      // White backing keeps the gauge clear of the wire and neighbouring boxes.
+      doc.setFillColor(255, 255, 255)
+      doc.rect(lx - 9.5, ly - 2.4, 19, 3.8, 'F')
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(5.8)
       doc.setTextColor(...SLATE)
-      doc.text(c.wire, bx + colB + (cx - bx - colB) / 2, (batMid + by + bh / 2) / 2 - 1, { align: 'center' })
+      doc.text(c.wire, lx, ly, { align: 'center' })
     }
   })
 }
@@ -154,7 +159,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     y += 2.5
   }
   const afterTable = () => {
-    y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y) + 9
+    y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y) + 7
   }
 
   // Contents strip
@@ -433,7 +438,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       headStyles: HEAD,
       styles: TABLE,
       rowPageBreak: 'avoid',
-      columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 9 } },
+      columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 8 } },
       alternateRowStyles: ZEBRA,
       didDrawCell: (data) => {
         if (data.section === 'body' && data.column.index === 0) {
@@ -444,7 +449,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       },
     })
     afterTable()
-    y -= 3
+    y -= 4
   }
 
   // 6 — Fuse & breaker label strip
