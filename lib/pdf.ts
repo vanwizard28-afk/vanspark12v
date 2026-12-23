@@ -399,7 +399,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
       ['Fuse block', `${s.branches.length} circuits + spares`, `${Math.max(6, s.branches.length + 2)}-way`],
       ...bomCableRows,
       [`${fmtFuseType(s.mainFuseType, us)} fuse + holder`, t.fuseWithin, `1× ${s.mainFuseA}A`],
-      ['Tinned copper lugs', `${fmtGauge(s.mainCable.size, us)} main + inverter runs · adhesive heat-shrink`, '6'],
+      ['Tinned copper lugs', `${fmtGauge(s.mainCable.size, us)} ${s.inverterSupply ? 'main + inverter runs' : 'main run'} · adhesive heat-shrink`, s.inverterSupply ? '8' : '4'],
       ...(fuseSummary ? [['Blade fuses', '1.25× circuit load', fuseSummary]] : []),
       ...(s.inverterW > 0 ? [[`AC ${t.consumerUnit}`, `${t.rcd} + ${t.shoreCable}`, '1']] : []),
     ],
@@ -479,7 +479,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
     doc.splitTextToSize(
       `Main & inverter feed terminations: tinned copper lugs matched to the ${fmtGauge(s.mainCable.size, us)} conductor, ` +
         'hex/indent crimped — never solder-only — sealed with adhesive-lined heat-shrink, and re-torqued after the first week. ' +
-        'Support every run at roughly 300mm intervals and keep positive and negative together.',
+        `Support every run at roughly ${us ? '12 in' : '300mm'} intervals and keep positive and negative together.`,
       contentW,
     ),
     margin,
