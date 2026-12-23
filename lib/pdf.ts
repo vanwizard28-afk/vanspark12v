@@ -41,9 +41,9 @@ const safetyBody = (us: boolean) =>
 function schematicHeight(s: SystemSizing): number {
   const fbH = 9 + s.branches.length * 3.1
   const fbBottom = 14 + fbH
-  const invBottom = s.inverterSupply ? fbBottom + 8 + (s.inverterSupply.cable.pass ? 9 : 16) : fbBottom
-  const railBot = Math.max(invBottom + 4, 30 + 22 + 14)
-  return railBot + 20
+  const invBottom = s.inverterSupply ? fbBottom + 9 + (s.inverterSupply.cable.pass ? 13.5 : 17) : fbBottom
+  const railBot = Math.max(invBottom + 5, 30 + 22 + 14)
+  return railBot + 27
 }
 
 function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSizing, state: BuildState): number {
@@ -144,7 +144,7 @@ function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSiz
   // ultimately pass through the shunt — nothing bypasses it.
   wireN(trunk, posY, trunk, negY, 0.5)
   wireN(trunk, negY, batX, negY, 0.5)
-  label('charge -ve', trunk - 1.5, (posY + negY) / 2 + 1, { size: 4.2, align: 'right' })
+  label('charge -ve', (trunk + batX) / 2, negY + 3, { size: 4.2, align: 'center' })
 
   // ── Battery bank ────────────────────────────────────────────────────
   box(batX, batY, batW, batH, t.houseBatteryTitle, [`${s.batteryAh}Ah ${state.chemistry}`, `${state.sysVolts}V nominal`])
@@ -168,7 +168,7 @@ function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSiz
   wireP(fx + 7.5, posY, ix - 4, posY)
   isolator(ix, posY)
   wireP(ix + 4, posY, railP, posY)
-  label(fmtGauge(s.mainCable.size, us), (batX + batW + railP) / 2, posY - 2.4, { size: 4.8, align: 'center', color: POS })
+  label(fmtGauge(s.mainCable.size, us), (batX + batW + railP) / 2, posY - 3.6, { size: 4.8, align: 'center', color: POS })
 
   // ── Negative path: battery - → shunt → - rail ──────────────────────
   const sx = batX + batW + 11
@@ -195,39 +195,41 @@ function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSiz
   wireP(railP, fbY + 7, conX, fbY + 7)
   wireN(railN, fbY + fbH - 3, conX, fbY + fbH - 3)
 
-  const invY = fbY + fbH + 8
+  const invY = fbY + fbH + 9
   let bottom = fbY + fbH
   if (inv) {
     wireP(railP, invY + 4.5, conX + 4, invY + 4.5)
     fusePill(conX + 11.5, invY + 4.5, `${inv.fuseA}A`, fmtFuseType(inv.fuseType, us))
     wireP(conX + 19, invY + 4.5, conX + 24, invY + 4.5)
     box(conX + 24, invY, 16, 9, 'INVERTER', [`${s.inverterW}W`])
-    wireN(conX + 32, invY + 9, conX + 32, invY + 12.5, 0.5)
-    wireN(conX + 32, invY + 12.5, railN, invY + 12.5, 0.5)
+    wireN(conX + 32, invY + 9, conX + 32, invY + 13, 0.5)
+    wireN(conX + 32, invY + 13, railN, invY + 13, 0.5)
     // AC side kept visually distinct — it is a different fault domain.
     seg(conX + 40, invY + 4.5, conX + 44, invY + 4.5, AC)
     box(conX + 44, invY, conR - conX - 44, 9, t.rcd, [t.acVolts])
-    label(fmtGauge(inv.cable.size, us), conX + 13, invY + 1.8, { size: 4.8, color: POS })
+    label(fmtGauge(inv.cable.size, us), conX + 13, invY + 1.6, { size: 4.8, color: POS })
     label('AC', (conX + 40 + conX + 44) / 2, invY + 2.6, { size: 4.4, color: AC, align: 'center' })
     if (!inv.cable.pass) {
       const pair = parallelPairSize(inv.cable, inv.fuseA)
-      label(pair ? `parallel 2x ${fmtGauge(pair, us)} per pole` : 'exceeds single-conductor table', conX + 24, invY + 15.5, { size: 4.4, color: AC })
-      bottom = Math.max(bottom, invY + 16)
+      label(pair ? `parallel 2x ${fmtGauge(pair, us)} per pole` : 'exceeds single-conductor table', conX, invY + 16.5, { size: 4.4, color: AC })
+      bottom = Math.max(bottom, invY + 17)
     }
-    bottom = Math.max(bottom, invY + 9)
+    bottom = Math.max(bottom, invY + 13.5)
   }
-  const railBot = Math.max(bottom + 4, batY + batH + 14)
+  const railBot = Math.max(bottom + 5, batY + batH + 14)
   seg(railP, posY, railP, railBot, POS, 0.9)
   seg(railN, negY, railN, railBot, NEG, 0.9)
-  label('+ve bus', railP, posY - 2.4, { size: 4.4, color: POS, align: 'center' })
-  label('-ve bus', railN + 1.5, railBot - 1, { size: 4.4, color: NEG })
+
+  // Rail names sit below the rail ends — clear of wires and fuses.
+  label('+ve bus', railP, railBot + 3.4, { size: 4.4, color: POS, align: 'center' })
 
   // Single-point chassis bond off the negative rail.
   groundSym(railN, railBot)
   label('SINGLE CHASSIS BOND', railN + 4.5, railBot + 3.6, { size: 4.4, color: NEG })
+  label('-ve bus', railN, railBot + 7.6, { size: 4.4, color: NEG, align: 'center' })
 
   // ── Legend + verification note ──────────────────────────────────────
-  const legY = railBot + 10
+  const legY = railBot + 14
   const items = [
     { draw: (lx: number) => { seg(lx, legY + 1.5, lx + 7, legY + 1.5, POS); label('+ POSITIVE', lx + 9, legY + 2.5, { size: 4.8 }) } },
     { draw: (lx: number) => { seg(lx, legY + 1.5, lx + 7, legY + 1.5, NEG); label('- NEGATIVE', lx + 9, legY + 2.5, { size: 4.8 }) } },
@@ -254,9 +256,9 @@ function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSiz
   items.forEach((it, i) => it.draw(x + i * legW))
   label(
     'Verify fuse curves, cable routing and local regulations against the hardware datasheets before energising.',
-    x, legY + 8, { size: 4.6 },
+    x, legY + 9.5, { size: 4.6 },
   )
-  return legY + 10 - y
+  return legY + 13 - y
 }
 
 export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
