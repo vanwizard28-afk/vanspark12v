@@ -32,87 +32,231 @@ const safetyBody = (us: boolean) =>
     'fuse and protective device against the actual installation before energising, and all 230V work must be ' +
     'installed and tested by a qualified person.'}`
 
-// Simplified single-line block diagram: charging sources → battery → protected distribution.
-function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSizing, state: BuildState) {
+// Orthographic dual-polarity schematic (Victron / EXPLORIST.life style):
+// charging sources on the left feed the battery bank; the battery positive
+// runs through main fuse + isolator onto the positive busbar rail, and every
+// negative returns through the shunt to the negative rail with a single
+// chassis bond. Consumers tap off the rails on the right. Every rating and
+// gauge comes from SystemSizing — identical numbers to Sections 2–4.
+function schematicHeight(s: SystemSizing): number {
+  const fbH = 9 + s.branches.length * 3.1
+  const fbBottom = 14 + fbH
+  const invBottom = s.inverterSupply ? fbBottom + 8 + (s.inverterSupply.cable.pass ? 9 : 16) : fbBottom
+  const railBot = Math.max(invBottom + 4, 30 + 22 + 14)
+  return railBot + 20
+}
+
+function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSizing, state: BuildState): number {
   const us = state.units === 'us'
   const t = terms(us)
-  const colA = 46
-  const colB = 42
-  const gap = 10
-  const colC = w - colA - colB - gap * 2
-  const bh = 13
-  const bx = x + colA + gap
-  const cx = bx + colB + gap
-  const batMid = y + 24
+  const POS: [number, number, number] = [185, 28, 28]
+  const NEG: [number, number, number] = [17, 24, 39]
+  const AC: [number, number, number] = [217, 119, 6]
+  const inv = s.inverterSupply
 
-  const box = (bx0: number, by0: number, bw: number, bh0: number, lines: string[]) => {
+  const label = (
+    str: string, tx: number, ty: number,
+    opts: { size?: number; bold?: boolean; color?: [number, number, number]; align?: 'left' | 'center' | 'right' } = {},
+  ) => {
+    doc.setFont('helvetica', opts.bold ? 'bold' : 'normal')
+    doc.setFontSize(opts.size ?? 5.5)
+    doc.setTextColor(...(opts.color ?? SLATE))
+    doc.text(str, tx, ty, { align: opts.align ?? 'left' })
+  }
+  const box = (bx: number, by: number, bw: number, bh: number, head: string, lines: string[]) => {
     doc.setFillColor(248, 250, 252)
     doc.setDrawColor(148, 163, 184)
     doc.setLineWidth(0.3)
-    doc.roundedRect(bx0, by0, bw, bh0, 1.5, 1.5, 'FD')
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(7.2)
-    doc.setTextColor(...INK)
-    const lh = 3.8
-    const ty = by0 + bh0 / 2 - ((lines.length - 1) * lh) / 2 + 1.3
-    lines.forEach((line, i) => doc.text(line, bx0 + bw / 2, ty + i * lh, { align: 'center' }))
+    doc.roundedRect(bx, by, bw, bh, 1.2, 1.2, 'FD')
+    label(head, bx + bw / 2, by + 3.6, { size: 6.4, bold: true, color: INK, align: 'center' })
+    lines.forEach((l, i) => label(l, bx + bw / 2, by + 6.8 + i * 3.1, { align: 'center', color: INK }))
   }
-  const wire = (x1: number, y1: number, x2: number, y2: number) => {
-    doc.setDrawColor(100, 116, 139)
-    doc.setLineWidth(0.5)
+  const seg = (x1: number, y1: number, x2: number, y2: number, c: [number, number, number], lw = 0.65) => {
+    doc.setDrawColor(...c)
+    doc.setLineWidth(lw)
     doc.line(x1, y1, x2, y2)
   }
+  const wireP = (x1: number, y1: number, x2: number, y2: number, lw = 0.7) => seg(x1, y1, x2, y2, POS, lw)
+  const wireN = (x1: number, y1: number, x2: number, y2: number, lw = 0.7) => seg(x1, y1, x2, y2, NEG, lw)
+  // Fuse: amber pill centred on the conductor with the rating inside and
+  // the fuse class underneath — matches the fuse schedule exactly.
+  const fusePill = (cx: number, cy: number, rating: string, type: string) => {
+    doc.setFillColor(254, 243, 199)
+    doc.setDrawColor(217, 119, 6)
+    doc.setLineWidth(0.35)
+    doc.roundedRect(cx - 7.5, cy - 2.6, 15, 5.2, 1, 1, 'FD')
+    label(rating, cx, cy + 0.9, { size: 5.6, bold: true, color: AMBER, align: 'center' })
+    label(type, cx, cy + 6.2, { size: 4.4, align: 'center' })
+  }
+  // Isolator: open-contact switch glyph centred on (cx, cy).
+  const isolator = (cx: number, cy: number) => {
+    seg(cx - 4, cy, cx - 1.6, cy, POS)
+    seg(cx + 1.6, cy, cx + 4, cy, POS)
+    doc.setDrawColor(...POS)
+    doc.setLineWidth(0.5)
+    doc.line(cx - 1.6, cy, cx + 1.3, cy - 3)
+    doc.setFillColor(...POS)
+    doc.circle(cx - 1.6, cy, 0.5, 'F')
+    doc.circle(cx + 1.6, cy, 0.5, 'F')
+    label('ISOLATOR', cx, cy + 6.2, { size: 4.4, align: 'center' })
+  }
+  // Shunt: flat bar across the negative conductor — all returns pass here.
+  const shunt = (cx: number, cy: number) => {
+    doc.setFillColor(226, 232, 240)
+    doc.setDrawColor(100, 116, 139)
+    doc.setLineWidth(0.35)
+    doc.rect(cx - 4, cy - 1.8, 8, 3.6, 'FD')
+    label('SHUNT', cx, cy + 6.2, { size: 4.4, align: 'center' })
+  }
+  const groundSym = (cx: number, cy: number) => {
+    seg(cx, cy, cx, cy + 2.2, NEG)
+    doc.setDrawColor(...NEG)
+    doc.setLineWidth(0.5)
+    doc.line(cx - 3, cy + 2.2, cx + 3, cy + 2.2)
+    doc.line(cx - 2, cy + 3.5, cx + 2, cy + 3.5)
+    doc.line(cx - 1, cy + 4.8, cx + 1, cy + 4.8)
+  }
 
-  const sources = [
-    [`${s.solarW}W solar array`, `${s.mpptA}A MPPT`],
-    ['Starter battery', '30A DC-DC'],
-    us ? ['Shore power', '30A NEMA inlet'] : ['Shore power', '20A charger'],
+  // ── Geometry ────────────────────────────────────────────────────────
+  const batX = x + 58, batY = y + 30, batW = 40, batH = 22
+  const posY = batY + 6           // battery + out level
+  const negY = batY + 16          // battery - out level
+  const railP = x + 127, railN = x + 134.5
+  const conX = x + 140            // consumer zone left edge
+  const conR = x + w              // consumer zone right edge
+
+  // ── Left column: charging sources → charge trunk → battery ─────────
+  const sources: [string[], string[]][] = [
+    [[`${s.solarW}W`, 'SOLAR ARRAY'], [`${s.mpptA}A`, 'MPPT']],
+    ...(state.driveHours > 0 ? [[['STARTER', 'BATTERY'], ['30A', 'DC-DC']] as [string[], string[]]] : []),
+    [['SHORE', 'POWER'], ['20A', 'CHARGER']],
   ]
-  sources.forEach((lines, i) => {
-    const by = y + i * (bh + 4.5)
-    box(x, by, colA, bh, lines)
-    wire(x + colA, by + bh / 2, bx, batMid)
+  const trunk = x + 53
+  sources.forEach(([a, b], i) => {
+    const ry = y + 4 + i * 16
+    box(x, ry, 22, 10.5, a[0], [a[1]])
+    box(x + 26, ry, 23, 10.5, b[0], [b[1]])
+    wireP(x + 49, ry + 5.25, trunk, ry + 5.25, 0.5)
   })
+  wireP(trunk, y + 4 + 5.25, trunk, posY)          // charge trunk drops to battery
+  wireP(trunk, posY, batX, posY)                   // into battery + (charge side)
+  // Charge negative splits off the trunk into battery -, so all returns
+  // ultimately pass through the shunt — nothing bypasses it.
+  wireN(trunk, posY, trunk, negY, 0.5)
+  wireN(trunk, negY, batX, negY, 0.5)
+  label('charge -ve', trunk - 1.5, (posY + negY) / 2 + 1, { size: 4.2, align: 'right' })
 
-  box(bx, y + 9, colB, 30, [t.houseBatteryTitle, `${s.batteryAh}Ah ${state.chemistry}`, `${state.sysVolts}V nominal`])
-  wire(bx + colB / 2, y + 39, bx + colB / 2, y + 43)
-  box(bx, y + 43, colB, 7, ['Negatives via SmartShunt'])
-  // Single-point chassis bond — ground symbol under the shunt box.
-  const gx = bx + colB / 2
-  const gy = y + 50
-  wire(gx, gy, gx, gy + 3)
-  doc.setDrawColor(100, 116, 139)
-  doc.line(gx - 3, gy + 3, gx + 3, gy + 3)
-  doc.line(gx - 2, gy + 4.5, gx + 2, gy + 4.5)
-  doc.line(gx - 1, gy + 6, gx + 1, gy + 6)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(5.8)
-  doc.setTextColor(...SLATE)
-  doc.text('chassis bond', gx + 4, gy + 5)
+  // ── Battery bank ────────────────────────────────────────────────────
+  box(batX, batY, batW, batH, t.houseBatteryTitle, [`${s.batteryAh}Ah ${state.chemistry}`, `${state.sysVolts}V nominal`])
+  // Terminals: + charge in (left top), - charge in (left bottom),
+  // + feed out (right top), - feed out (right bottom).
+  for (const [tx, ty, sym, c] of [
+    [batX, posY, '+', POS], [batX, negY, '-', NEG],
+    [batX + batW, posY, '+', POS], [batX + batW, negY, '-', NEG],
+  ] as const) {
+    doc.setFillColor(255, 255, 255)
+    doc.setDrawColor(...c)
+    doc.circle(tx, ty, 1.4, 'FD')
+    label(sym, tx, ty + 0.9, { size: 5, bold: true, color: c, align: 'center' })
+  }
 
-  const consumers = [
-    { lines: [`${s.mainFuseA}A fuse > isolator`, 'positive busbar'], wire: fmtGauge(s.mainCable.size, us) },
-    { lines: [`Fuse block ${Math.max(6, s.branches.length + 2)}-way`, `${s.branches.length} × 12V circuits`], wire: '' },
-    s.inverterSupply
-      ? { lines: [`${s.inverterSupply.fuseA}A fuse > inverter ${s.inverterW}W`, `${t.acVolts} via ${t.rcd}`], wire: fmtGauge(s.inverterSupply.cable.size, us) }
-      : { lines: ['(no inverter)', '12V-only build'], wire: '' },
-  ]
-  consumers.forEach((c, i) => {
-    const by = y + i * (bh + 4.5)
-    box(cx, by, colC, bh, c.lines)
-    wire(bx + colB, batMid, cx, by + bh / 2)
-    if (c.wire) {
-      const lx = bx + colB + (cx - bx - colB) / 2
-      const ly = (batMid + by + bh / 2) / 2 - 2.2
-      // White backing keeps the gauge clear of the wire and neighbouring boxes.
-      doc.setFillColor(255, 255, 255)
-      doc.rect(lx - 9.5, ly - 2.4, 19, 3.8, 'F')
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(5.8)
-      doc.setTextColor(...SLATE)
-      doc.text(c.wire, lx, ly, { align: 'center' })
+  // ── Positive path: battery + → main fuse → isolator → + rail ───────
+  const fx = batX + batW + 9.5
+  wireP(batX + batW, posY, fx - 7.5, posY)
+  fusePill(fx, posY, `${s.mainFuseA}A`, fmtFuseType(s.mainFuseType, us))
+  const ix = fx + 12
+  wireP(fx + 7.5, posY, ix - 4, posY)
+  isolator(ix, posY)
+  wireP(ix + 4, posY, railP, posY)
+  label(fmtGauge(s.mainCable.size, us), (batX + batW + railP) / 2, posY - 2.4, { size: 4.8, align: 'center', color: POS })
+
+  // ── Negative path: battery - → shunt → - rail ──────────────────────
+  const sx = batX + batW + 11
+  wireN(batX + batW, negY, sx - 4, negY)
+  shunt(sx, negY)
+  wireN(sx + 4, negY, railN, negY)
+
+  // ── Consumer zone: fuse block + inverter chain off the rails ───────
+  const fbY = y + 14
+  const fbH = 9 + s.branches.length * 3.1
+  doc.setFillColor(248, 250, 252)
+  doc.setDrawColor(148, 163, 184)
+  doc.setLineWidth(0.3)
+  doc.roundedRect(conX, fbY, conR - conX, fbH, 1.2, 1.2, 'FD')
+  label(`FUSE BLOCK ${Math.max(6, s.branches.length + 2)}-WAY`, conX + (conR - conX) / 2, fbY + 3.4, { size: 5.6, bold: true, color: INK, align: 'center' })
+  s.branches.forEach((b, i) => {
+    const ry = fbY + 7 + i * 3.1
+    doc.setFillColor(...AMBER)
+    doc.rect(conX + 2.5, ry - 1.9, 1.7, 2.1, 'F')
+    label(`${b.fuseA}A`, conX + 5, ry, { size: 4.6, color: AMBER })
+    label(`${b.name}`, conX + 11, ry, { size: 4.6, color: INK })
+    label(fmtGauge(b.wireMm2, us), conR - 2, ry, { size: 4.6, align: 'right' })
+  })
+  wireP(railP, fbY + 7, conX, fbY + 7)
+  wireN(railN, fbY + fbH - 3, conX, fbY + fbH - 3)
+
+  const invY = fbY + fbH + 8
+  let bottom = fbY + fbH
+  if (inv) {
+    wireP(railP, invY + 4.5, conX + 4, invY + 4.5)
+    fusePill(conX + 11.5, invY + 4.5, `${inv.fuseA}A`, fmtFuseType(inv.fuseType, us))
+    wireP(conX + 19, invY + 4.5, conX + 24, invY + 4.5)
+    box(conX + 24, invY, 16, 9, 'INVERTER', [`${s.inverterW}W`])
+    wireN(conX + 32, invY + 9, conX + 32, invY + 12.5, 0.5)
+    wireN(conX + 32, invY + 12.5, railN, invY + 12.5, 0.5)
+    // AC side kept visually distinct — it is a different fault domain.
+    seg(conX + 40, invY + 4.5, conX + 44, invY + 4.5, AC)
+    box(conX + 44, invY, conR - conX - 44, 9, t.rcd, [t.acVolts])
+    label(fmtGauge(inv.cable.size, us), conX + 13, invY + 1.8, { size: 4.8, color: POS })
+    label('AC', (conX + 40 + conX + 44) / 2, invY + 2.6, { size: 4.4, color: AC, align: 'center' })
+    if (!inv.cable.pass) {
+      const pair = parallelPairSize(inv.cable, inv.fuseA)
+      label(pair ? `parallel 2x ${fmtGauge(pair, us)} per pole` : 'exceeds single-conductor table', conX + 24, invY + 15.5, { size: 4.4, color: AC })
+      bottom = Math.max(bottom, invY + 16)
     }
-  })
+    bottom = Math.max(bottom, invY + 9)
+  }
+  const railBot = Math.max(bottom + 4, batY + batH + 14)
+  seg(railP, posY, railP, railBot, POS, 0.9)
+  seg(railN, negY, railN, railBot, NEG, 0.9)
+  label('+ve bus', railP, posY - 2.4, { size: 4.4, color: POS, align: 'center' })
+  label('-ve bus', railN + 1.5, railBot - 1, { size: 4.4, color: NEG })
+
+  // Single-point chassis bond off the negative rail.
+  groundSym(railN, railBot)
+  label('SINGLE CHASSIS BOND', railN + 4.5, railBot + 3.6, { size: 4.4, color: NEG })
+
+  // ── Legend + verification note ──────────────────────────────────────
+  const legY = railBot + 10
+  const items = [
+    { draw: (lx: number) => { seg(lx, legY + 1.5, lx + 7, legY + 1.5, POS); label('+ POSITIVE', lx + 9, legY + 2.5, { size: 4.8 }) } },
+    { draw: (lx: number) => { seg(lx, legY + 1.5, lx + 7, legY + 1.5, NEG); label('- NEGATIVE', lx + 9, legY + 2.5, { size: 4.8 }) } },
+    { draw: (lx: number) => {
+      doc.setFillColor(254, 243, 199); doc.setDrawColor(217, 119, 6); doc.setLineWidth(0.35)
+      doc.roundedRect(lx, legY - 1, 8, 4.5, 0.8, 0.8, 'FD')
+      label('FUSE', lx + 10, legY + 2.5, { size: 4.8 })
+    } },
+    { draw: (lx: number) => {
+      doc.setDrawColor(...POS); doc.setLineWidth(0.5)
+      doc.line(lx, legY + 1.5, lx + 2.2, legY + 1.5); doc.line(lx + 4.8, legY + 1.5, lx + 7, legY + 1.5)
+      doc.line(lx + 2.2, legY + 1.5, lx + 4.4, legY - 1.2)
+      label('ISOLATOR', lx + 9, legY + 2.5, { size: 4.8 })
+    } },
+    { draw: (lx: number) => {
+      doc.setFillColor(226, 232, 240); doc.setDrawColor(100, 116, 139); doc.setLineWidth(0.35)
+      doc.rect(lx, legY, 6, 3, 'FD')
+      label('SHUNT', lx + 8, legY + 2.5, { size: 4.8 })
+    } },
+    { draw: (lx: number) => { groundSym(lx + 3, legY - 1); label('CHASSIS BOND', lx + 8, legY + 2.5, { size: 4.8 }) } },
+    ...(inv ? [{ draw: (lx: number) => { seg(lx, legY + 1.5, lx + 7, legY + 1.5, AC); label(`${t.acVolts} AC`, lx + 9, legY + 2.5, { size: 4.8 }) } }] : []),
+  ]
+  const legW = w / items.length
+  items.forEach((it, i) => it.draw(x + i * legW))
+  label(
+    'Verify fuse curves, cable routing and local regulations against the hardware datasheets before energising.',
+    x, legY + 8, { size: 4.6 },
+  )
+  return legY + 10 - y
 }
 
 export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
@@ -190,9 +334,10 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
 
   // 1 — System diagram & summary
   section('1 · System diagram & summary')
-  need(64)
+  const dh = schematicHeight(s)
+  need(dh + 6)
   systemDiagram(doc, margin, y, contentW, s, state)
-  y += 59
+  y += dh
   doc.setFontSize(7.5)
   doc.setTextColor(...SLATE)
   doc.text('Simplified single-line diagram — indicative layout only, not to scale. Route and mount to suit your vehicle.', margin, y)
