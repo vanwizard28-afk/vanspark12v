@@ -39,11 +39,11 @@ const safetyBody = (us: boolean) =>
 // chassis bond. Consumers tap off the rails on the right. Every rating and
 // gauge comes from SystemSizing — identical numbers to Sections 2–4.
 function schematicHeight(s: SystemSizing): number {
-  const fbH = 9 + s.branches.length * 3.1
+  const fbH = 11 + s.branches.length * 3.1
   const fbBottom = 14 + fbH
   const invBottom = s.inverterSupply ? fbBottom + 9 + (s.inverterSupply.cable.pass ? 13.5 : 17) : fbBottom
-  const railBot = Math.max(invBottom + 5, 30 + 22 + 14)
-  return railBot + 27
+  const railBot = Math.max(invBottom + 5, 30 + 22 + 16)
+  return railBot + 30
 }
 
 function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSizing, state: BuildState): number {
@@ -144,7 +144,7 @@ function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSiz
   // ultimately pass through the shunt — nothing bypasses it.
   wireN(trunk, posY, trunk, negY, 0.5)
   wireN(trunk, negY, batX, negY, 0.5)
-  label('charge -ve', (trunk + batX) / 2, negY + 3, { size: 4.2, align: 'center' })
+  label('charge -ve', batX - 1.5, negY + 3, { size: 4.2, align: 'right' })
 
   // ── Battery bank ────────────────────────────────────────────────────
   box(batX, batY, batW, batH, t.houseBatteryTitle, [`${s.batteryAh}Ah ${state.chemistry}`, `${state.sysVolts}V nominal`])
@@ -178,22 +178,25 @@ function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSiz
 
   // ── Consumer zone: fuse block + inverter chain off the rails ───────
   const fbY = y + 14
-  const fbH = 9 + s.branches.length * 3.1
+  const fbH = 11 + s.branches.length * 3.1
   doc.setFillColor(248, 250, 252)
   doc.setDrawColor(148, 163, 184)
   doc.setLineWidth(0.3)
   doc.roundedRect(conX, fbY, conR - conX, fbH, 1.2, 1.2, 'FD')
-  label(`FUSE BLOCK ${Math.max(6, s.branches.length + 2)}-WAY`, conX + (conR - conX) / 2, fbY + 3.4, { size: 5.6, bold: true, color: INK, align: 'center' })
+  label('12V BLADE FUSE BLOCK', conX + (conR - conX) / 2, fbY + 3.2, { size: 5.4, bold: true, color: INK, align: 'center' })
+  label(`${Math.max(6, s.branches.length + 2)}-way · ${s.branches.length} used`, conX + (conR - conX) / 2, fbY + 6.2, { size: 4.4, align: 'center' })
   s.branches.forEach((b, i) => {
-    const ry = fbY + 7 + i * 3.1
+    const ry = fbY + 9.5 + i * 3.1
     doc.setFillColor(...AMBER)
     doc.rect(conX + 2.5, ry - 1.9, 1.7, 2.1, 'F')
     label(`${b.fuseA}A`, conX + 5, ry, { size: 4.6, color: AMBER })
     label(`${b.name}`, conX + 11, ry, { size: 4.6, color: INK })
     label(fmtGauge(b.wireMm2, us), conR - 2, ry, { size: 4.6, align: 'right' })
   })
-  wireP(railP, fbY + 7, conX, fbY + 7)
-  wireN(railN, fbY + fbH - 3, conX, fbY + fbH - 3)
+  wireP(railP, fbY + 8, conX, fbY + 8)
+  label('+ in', (railP + conX) / 2, fbY + 6.6, { size: 4, color: POS, align: 'center' })
+  wireN(railN, fbY + fbH - 2.5, conX, fbY + fbH - 2.5)
+  label('- ret', (railN + conX) / 2, fbY + fbH - 0.4, { size: 4, color: NEG, align: 'center' })
 
   const invY = fbY + fbH + 9
   let bottom = fbY + fbH
@@ -216,20 +219,20 @@ function systemDiagram(doc: jsPDF, x: number, y: number, w: number, s: SystemSiz
     }
     bottom = Math.max(bottom, invY + 13.5)
   }
-  const railBot = Math.max(bottom + 5, batY + batH + 14)
+  const railBot = Math.max(bottom + 5, batY + batH + 16)
   seg(railP, posY, railP, railBot, POS, 0.9)
   seg(railN, negY, railN, railBot, NEG, 0.9)
 
   // Rail names sit below the rail ends — clear of wires and fuses.
-  label('+ve bus', railP, railBot + 3.4, { size: 4.4, color: POS, align: 'center' })
+  label('+ve bus', railP, railBot + 3.6, { size: 5, bold: true, color: POS, align: 'center' })
 
   // Single-point chassis bond off the negative rail.
   groundSym(railN, railBot)
   label('SINGLE CHASSIS BOND', railN + 4.5, railBot + 3.6, { size: 4.4, color: NEG })
-  label('-ve bus', railN, railBot + 7.6, { size: 4.4, color: NEG, align: 'center' })
+  label('-ve bus', railN, railBot + 8, { size: 5, bold: true, color: NEG, align: 'center' })
 
   // ── Legend + verification note ──────────────────────────────────────
-  const legY = railBot + 14
+  const legY = railBot + 15
   const items = [
     { draw: (lx: number) => { seg(lx, legY + 1.5, lx + 7, legY + 1.5, POS); label('+ POSITIVE', lx + 9, legY + 2.5, { size: 4.8 }) } },
     { draw: (lx: number) => { seg(lx, legY + 1.5, lx + 7, legY + 1.5, NEG); label('- NEGATIVE', lx + 9, legY + 2.5, { size: 4.8 }) } },
@@ -342,7 +345,7 @@ export async function downloadBlueprint(state: BuildState, s: SystemSizing) {
   y += dh
   doc.setFontSize(7.5)
   doc.setTextColor(...SLATE)
-  doc.text('Simplified single-line diagram — indicative layout only, not to scale. Route and mount to suit your vehicle.', margin, y)
+  doc.text('Dual-polarity schematic — indicative layout only, not to scale. Route and mount to suit your vehicle.', margin, y)
   y += 5
   doc.text(
     `Basis of calculation: ${state.autonomy} day${state.autonomy > 1 ? 's' : ''} autonomy · ${state.sunHours}h peak sun (${state.season}) · ` +
